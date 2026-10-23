@@ -51,26 +51,41 @@ peripherals.
 Connections and IOs
 ===================
 
+The pins follow the GD-xD-W515-EVAL V1.0 schematic.
+
 ============== ==================================== ==========================
 Function       Pins                                 Notes
 ============== ==================================== ==========================
 Console        PB10 (TX), PB11 (RX)                 USART2, AF7, micro-USB
-LEDs           PB1, PC4, PC5, PC3                   LED1..LED4, active high
+LEDs           PC5, PC4, PB0, PB1                   LED1..LED4, active high;
+                                                    LED3 also on TIMER2_CH1
 I2C0           PB15 (SCL), PA8 (SDA)                GD30BC2416 charger
+Charger        PC3 (CHRG_EN), PB2 (IRQ)             CHRG_EN held high
 SPI0           PA11 (SCK), PA9 (MOSI)               LCD, CS PB13, DC PA10,
                                                     RST PC6
-LCD backlight  PB0                                  TIMER2_CH1 PWM
+LCD backlight  PC14                                 GPIO, active high
 SPI1           PC7 (SCK), PB6 (MISO), PB9 (MOSI)    fingerprint, CS PB8,
-                                                    STD PB5, IRQ PA12
+                                                    SHUTDOWN PB5, IRQ PA12
 Motor          PA0                                  TIMER1_CH0 PWM
-ADC            PA1, PA2, PA3, PC2                   IN1, IN2, IN3, IN6
+Heater         PB7 (COIL_EN)                        TIMER3_CH1, active low,
+                                                    held off
+NTC            PA1, PA2, PA3                        coil, battery and USB
+                                                    thermistors, IN1..IN3
+Battery        PC2                                  INA181A1 current sense,
+current                                             IN6
+VBUS           PC1 (INT_VBUS/2)                     high with the micro-USB
+Microphone     PA15                                 digital output
 Touch key      PB14 (electrode), PB12 (capacitor)   TSI group 2
-USB detect     PC1                                  high with the micro-USB
-Charger IRQ    PB2
 QSPI flash     PA4 (SCK), PA5 (CS), PA6, PA7,       IO0..IO3, AF3
                PB3, PB4
 SWD            PA13 (SWDIO), PA14 (SWCLK)
 ============== ==================================== ==========================
+
+The board devicetree holds the charger enabled (CHRG_EN high) and the heater off with GPIO
+hogs. The three NTC thermistors (10 kOhm at 25 C, 10 kOhm pull-up to 3.3 V) are
+``ntc-thermistor-generic`` sensors (``ntc_coil``, ``ntc_battery``, ``ntc_usb``), and the
+battery current is a ``current-sense-amplifier`` (``battery_current``): 20 mOhm shunt, gain
+20, output offset by the 1.8 V REF3318 reference.
 
 The charger only answers on I2C with a battery or a supply on the BAT connector.
 

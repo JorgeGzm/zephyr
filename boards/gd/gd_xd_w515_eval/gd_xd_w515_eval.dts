@@ -8,6 +8,7 @@
 
 #include <gd/gd32w51x/gd32w515xi.dtsi>
 #include "gd_xd_w515_eval-pinctrl.dtsi"
+#include <zephyr/dt-bindings/adc/adc.h>
 
 / {
 	model = "GigaDevice GD-xD-W515-EVAL";
@@ -28,7 +29,7 @@
 		compatible = "gpio-leds";
 
 		led1: led1 {
-			gpios = <&gpiob 1 GPIO_ACTIVE_HIGH>;
+			gpios = <&gpioc 5 GPIO_ACTIVE_HIGH>;
 			label = "LED1";
 		};
 
@@ -38,12 +39,12 @@
 		};
 
 		led3: led3 {
-			gpios = <&gpioc 5 GPIO_ACTIVE_HIGH>;
+			gpios = <&gpiob 0 GPIO_ACTIVE_HIGH>;
 			label = "LED3";
 		};
 
 		led4: led4 {
-			gpios = <&gpioc 3 GPIO_ACTIVE_HIGH>;
+			gpios = <&gpiob 1 GPIO_ACTIVE_HIGH>;
 			label = "LED4";
 		};
 	};
@@ -51,11 +52,93 @@
 	pwmleds {
 		compatible = "pwm-leds";
 
-		/* LCD backlight (transistor Q1 on the LCD module) */
-		backlight: backlight {
+		/* LED3 on TIMER2_CH1 */
+		pwm_led3: pwm_led3 {
 			pwms = <&pwm2 1 PWM_MSEC(1) PWM_POLARITY_NORMAL>;
+			label = "LED3 (PWM)";
+		};
+	};
+
+	/* Backlight of the LCD module (PC14, plain GPIO) */
+	lcd_backlight {
+		compatible = "gpio-leds";
+
+		backlight: backlight {
+			gpios = <&gpioc 14 GPIO_ACTIVE_HIGH>;
 			label = "LCD backlight";
 		};
+	};
+
+	/*
+	 * NTC thermistors (10 kOhm at 25 C, B ~3950) to GND with a 10 kOhm
+	 * pull-up to 3.3 V: heater coil, battery and USB connector.
+	 */
+	ntc_coil: ntc-coil {
+		compatible = "ntc-thermistor-generic";
+		io-channels = <&adc0 1>;
+		pullup-uv = <3300000>;
+		pullup-ohm = <10000>;
+		pulldown-ohm = <0>;
+		zephyr,compensation-table = <
+			(-40) 302800  (-35) 231621  (-30) 171765  (-25) 127490
+			(-20) 95698  (-15) 72615  (-10) 55530  (-5) 42705
+			0 33010  5 25655  10 20008  15 15795
+			20 12524  25 10000  30 8039  35 6505
+			40 5296  45 4338  50 3574  55 2960
+			60 2465  65 2063  70 1735  75 1466
+			80 1244  85 1061  90 908  95 780
+			100 673  105 582  110 506  115 441
+			120 387  125 340>;
+	};
+
+	ntc_battery: ntc-battery {
+		compatible = "ntc-thermistor-generic";
+		io-channels = <&adc0 2>;
+		pullup-uv = <3300000>;
+		pullup-ohm = <10000>;
+		pulldown-ohm = <0>;
+		zephyr,compensation-table = <
+			(-40) 302800  (-35) 231621  (-30) 171765  (-25) 127490
+			(-20) 95698  (-15) 72615  (-10) 55530  (-5) 42705
+			0 33010  5 25655  10 20008  15 15795
+			20 12524  25 10000  30 8039  35 6505
+			40 5296  45 4338  50 3574  55 2960
+			60 2465  65 2063  70 1735  75 1466
+			80 1244  85 1061  90 908  95 780
+			100 673  105 582  110 506  115 441
+			120 387  125 340>;
+	};
+
+	ntc_usb: ntc-usb {
+		compatible = "ntc-thermistor-generic";
+		io-channels = <&adc0 3>;
+		pullup-uv = <3300000>;
+		pullup-ohm = <10000>;
+		pulldown-ohm = <0>;
+		zephyr,compensation-table = <
+			(-40) 302800  (-35) 231621  (-30) 171765  (-25) 127490
+			(-20) 95698  (-15) 72615  (-10) 55530  (-5) 42705
+			0 33010  5 25655  10 20008  15 15795
+			20 12524  25 10000  30 8039  35 6505
+			40 5296  45 4338  50 3574  55 2960
+			60 2465  65 2063  70 1735  75 1466
+			80 1244  85 1061  90 908  95 780
+			100 673  105 582  110 506  115 441
+			120 387  125 340>;
+	};
+
+	/*
+	 * Battery current: INA181A1 (gain 20) over a 20 mOhm shunt, output
+	 * offset by the 1.8 V REF3318 reference, on PC2. The binding takes an
+	 * offset only with a 1 mOhm resistor, so the 20 mOhm shunt goes into
+	 * the gain: 20 V/V x 20 mOhm = 0.4 V/A.
+	 */
+	battery_current: battery-current {
+		compatible = "current-sense-amplifier";
+		io-channels = <&adc0 6>;
+		sense-resistor-milli-ohms = <1>;
+		sense-gain-mult = <400>;
+		zero-current-voltage-mv = <1800>;
 	};
 
 	aliases {
@@ -63,7 +146,7 @@
 		led1 = &led2;
 		led2 = &led3;
 		led3 = &led4;
-		pwm-led0 = &backlight;
+		pwm-led0 = &pwm_led3;
 		watchdog0 = &fwdgt;
 		rtc = &rtc;
 	};
@@ -75,10 +158,24 @@
 
 &gpiob {
 	status = "okay";
+
+	/* Heater interface off (COIL_EN drives a P-MOSFET, active low) */
+	coil-en-hog {
+		gpio-hog;
+		gpios = <7 GPIO_ACTIVE_LOW>;
+		output-low;
+	};
 };
 
 &gpioc {
 	status = "okay";
+
+	/* GD30BC2416 charger enable, kept high as the vendor firmware does */
+	chrg-en-hog {
+		gpio-hog;
+		gpios = <3 GPIO_ACTIVE_HIGH>;
+		output-high;
+	};
 };
 
 /* USART2 on PB10/PB11 is wired to the CH340E on the micro-USB connector */
@@ -144,6 +241,45 @@
 	status = "okay";
 	pinctrl-0 = <&adc0_default>;
 	pinctrl-names = "default";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	/* NTC_COIL (PA1), NTC_Battery (PA2), NTC_USB (PA3), ADC_I_VBAT (PC2) */
+	channel@1 {
+		reg = <1>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,vref-mv = <3300>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+
+	channel@2 {
+		reg = <2>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,vref-mv = <3300>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+
+	channel@3 {
+		reg = <3>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,vref-mv = <3300>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+
+	channel@6 {
+		reg = <6>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,vref-mv = <3300>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
 };
 
 &timer2 {
