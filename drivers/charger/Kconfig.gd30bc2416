@@ -1,0 +1,11 @@
+# Copyright (c) 2026 Jorge Guzman
+#
+# SPDX-License-Identifier: Apache-2.0
+
+config CHARGER_GD30BC2416
+	bool "GD30BC2416 Battery Charger"
+	default y
+	depends on DT_HAS_GD_GD30BC2416_ENABLED
+	select I2C
+	help
+	  Enable the GigaDevice GD30BC2416 battery charger driver.

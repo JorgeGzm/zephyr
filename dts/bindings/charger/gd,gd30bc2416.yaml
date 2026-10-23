@@ -1,0 +1,42 @@
+# Copyright (c) 2026 Jorge Guzman
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  GigaDevice GD30BC2416 single cell Li-ion battery charger with boost output.
+
+  The charger answers on the I2C addresses 0x40 to 0x4f, one per register:
+  the node address is the base address, 0x40.
+
+  The charge current is set by the resistor on the ISET pin; the charger only
+  scales it to 100, 75, 50 or 25 %.
+
+compatible: "gd,gd30bc2416"
+
+include: [battery.yaml, i2c-device.yaml]
+
+properties:
+  int-gpios:
+    type: phandle-array
+    description: |
+      Interrupt input. The charger pulses its interrupt output low on a change
+      of state; flag the GPIO active on the edge the board sees.
+
+  constant-charge-current-max-microamp:
+    type: int
+    default: 0
+    description: |
+      Charge current set by the ISET resistor, in uA. The driver programs it
+      at init time and reports the charge current from it. If set to 0
+      (default) the charge current property is not supported.
+
+  constant-charge-voltage-max-microvolt:
+    type: int
+    default: 4200000
+    enum:
+      - 4100000
+      - 4200000
+      - 4300000
+      - 4350000
+      - 4400000
+    description: |
+      Charge voltage, set at init time. Defaults to 4.2 V, the reset value.

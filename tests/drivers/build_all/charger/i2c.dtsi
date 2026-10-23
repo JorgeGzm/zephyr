@@ -183,3 +183,11 @@ bq24298@f {
 
 	ce-gpios = <&test_gpio 0 0>;
 };
+
+gd30bc2416@40 {
+	compatible = "gd,gd30bc2416";
+	reg = <0x40>;
+	constant-charge-current-max-microamp = <500000>;
+	constant-charge-voltage-max-microvolt = <4200000>;
+	int-gpios = <&test_gpio 0 0>;
+};
