@@ -191,6 +191,17 @@
 	status = "okay";
 	pinctrl-0 = <&i2c0_default>;
 	pinctrl-names = "default";
+
+	charger: charger@40 {
+		compatible = "gd,gd30bc2416";
+		reg = <0x40>;
+		/*
+		 * Q3 inverts the low pulse of the IRQ output. ISET is 30 kOhm
+		 * (R34); the charge current it sets is not documented, so the
+		 * constant charge current property is left out.
+		 */
+		int-gpios = <&gpiob 2 GPIO_ACTIVE_HIGH>;
+	};
 };
 
 /* ST7735S LCD module connector: DC on PA10, RST on PC6, no MISO */
