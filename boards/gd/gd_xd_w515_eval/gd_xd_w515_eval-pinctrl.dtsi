@@ -47,6 +47,12 @@
 		};
 	};
 
+	pwm1_default: pwm1_default {
+		group1 {
+			pinmux = <TIMER1_CH0_PA0>;
+		};
+	};
+
 	pwm2_default: pwm2_default {
 		group1 {
 			pinmux = <TIMER2_CH1_PB0>;

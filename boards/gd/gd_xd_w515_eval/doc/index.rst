@@ -87,7 +87,12 @@ hogs. The three NTC thermistors (10 kOhm at 25 C, 10 kOhm pull-up to 3.3 V) are
 battery current is a ``current-sense-amplifier`` (``battery_current``): 20 mOhm shunt, gain
 20, output offset by the 1.8 V REF3318 reference.
 
-The charger only answers on I2C with a battery or a supply on the BAT connector.
+The vibration motor driver input is the ``motor`` ``pwm-leds`` node on TIMER1_CH0. The heater
+stays a GPIO held off: its P-MOSFET switches on with a low gate, and a timer output can drive
+the pin low. The microphone module output on PA15 is a plain digital input.
+
+The GD30BC2416 charger (``gd,gd30bc2416``, ``charger`` node) only answers on I2C with a battery
+or a supply on the BAT connector.
 
 Flash layout
 ============
