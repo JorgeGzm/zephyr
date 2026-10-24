@@ -1,0 +1,12 @@
+# Copyright (c) 2026 Jorge Guzman
+# SPDX-License-Identifier: Apache-2.0
+
+config INPUT_GD32_TSI
+	bool "GD32 touch sensing interface (TSI) keys"
+	default y
+	depends on DT_HAS_GD_GD32_TSI_ENABLED
+	select PINCTRL
+	select RESET
+	help
+	  Enable the driver for touch keys on the touch sensing interface (TSI)
+	  of GigaDevice GD32 SoCs.

@@ -1,0 +1,97 @@
+# Copyright (c) 2026 Jorge Guzman
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  GigaDevice GD32 touch sensing interface (TSI), as touch keys.
+
+  The TSI measures the capacitance of an electrode with charge transfer
+  cycles to a sampling capacitor: each group has one sampling pin, wired to
+  the capacitor (open drain), and channel pins wired to the electrodes. A
+  finger on an electrode lowers the number of cycles of a sequence.
+
+  Each child node is a key: the driver samples it periodically and reports
+  its code when the cycle count drops below a percentage of a reference,
+  calibrated at boot and following the slow drifts while the key is not
+  touched.
+
+  Example:
+
+    #include <zephyr/dt-bindings/input/input-event-codes.h>
+
+    &tsi {
+      status = "okay";
+      pinctrl-0 = <&tsi_default>;
+      pinctrl-names = "default";
+
+      touch_key: key {
+        group = <2>;
+        sample-pin = <1>;
+        channel-pin = <3>;
+        zephyr,code = <INPUT_KEY_0>;
+      };
+    };
+
+compatible: "gd,gd32-tsi"
+
+include: [base.yaml, pinctrl-device.yaml, reset-device.yaml]
+
+properties:
+  reg:
+    required: true
+
+  clocks:
+    required: true
+
+  resets:
+    required: true
+
+  pinctrl-0:
+    required: true
+
+  pinctrl-names:
+    required: true
+
+  sampling-interval-ms:
+    type: int
+    default: 50
+    description: Interval between two samples of the keys.
+
+  touch-threshold-percent:
+    type: int
+    default: 70
+    description: |
+      A key is touched when its cycle count drops below this percentage of
+      its reference.
+
+  release-threshold-percent:
+    type: int
+    default: 85
+    description: |
+      A touched key is released when its cycle count rises above this
+      percentage of its reference.
+
+child-binding:
+  description: Touch key on a TSI channel pin.
+
+  properties:
+    group:
+      type: int
+      required: true
+      description: TSI group of the key.
+
+    sample-pin:
+      type: int
+      required: true
+      enum: [0, 1, 2, 3]
+      description: Pin of the group wired to the sampling capacitor.
+
+    channel-pin:
+      type: int
+      required: true
+      enum: [0, 1, 2, 3]
+      description: Pin of the group wired to the electrode of the key.
+
+    zephyr,code:
+      type: int
+      required: true
+      description: Key code to report.
