@@ -47,6 +47,17 @@
 		};
 	};
 
+	/* Touch key: PB12 to the sampling capacitor (open drain), PB14 to the electrode */
+	tsi_default: tsi_default {
+		group1 {
+			pinmux = <TSI_G2_IO1_PB12>;
+			drive-open-drain;
+		};
+		group2 {
+			pinmux = <TSI_G2_IO3_PB14>;
+		};
+	};
+
 	pwm1_default: pwm1_default {
 		group1 {
 			pinmux = <TIMER1_CH0_PA0>;

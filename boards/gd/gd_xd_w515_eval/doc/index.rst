@@ -91,6 +91,9 @@ The vibration motor driver input is the ``motor`` ``pwm-leds`` node on TIMER1_CH
 stays a GPIO held off: its P-MOSFET switches on with a low gate, and a timer output can drive
 the pin low. The microphone module output on PA15 is a plain digital input.
 
+The "TSI" touch key is the ``touch_key`` child of the ``tsi`` node (``gd,gd32-tsi``): it
+reports ``INPUT_KEY_0`` through the input subsystem, see :zephyr:code-sample:`input-dump`.
+
 The GD30BC2416 charger (``gd,gd30bc2416``, ``charger`` node) only answers on I2C with a battery
 or a supply on the BAT connector.
 

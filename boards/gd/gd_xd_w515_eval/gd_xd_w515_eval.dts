@@ -10,6 +10,7 @@
 #include "gd_xd_w515_eval-pinctrl.dtsi"
 #include <zephyr/dt-bindings/adc/adc.h>
 #include <zephyr/dt-bindings/dma/gd32_dma.h>
+#include <zephyr/dt-bindings/input/input-event-codes.h>
 
 / {
 	model = "GigaDevice GD-xD-W515-EVAL";
@@ -333,6 +334,20 @@
 		status = "okay";
 		pinctrl-0 = <&pwm2_default>;
 		pinctrl-names = "default";
+	};
+};
+
+/* "TSI" touch key: TSI group 2, PB12 (G2P1) sampling capacitor, PB14 (G2P3) electrode */
+&tsi {
+	status = "okay";
+	pinctrl-0 = <&tsi_default>;
+	pinctrl-names = "default";
+
+	touch_key: key {
+		group = <2>;
+		sample-pin = <1>;
+		channel-pin = <3>;
+		zephyr,code = <INPUT_KEY_0>;
 	};
 };
 
