@@ -222,6 +222,9 @@
 	pinctrl-0 = <&spi0_default>;
 	pinctrl-names = "default";
 	cs-gpios = <&gpiob 13 GPIO_ACTIVE_LOW>;
+	/* Used with CONFIG_SPI_GD32_DMA: DMA1 channels 2 (RX) and 3 (TX), request 3 */
+	dmas = <&dma1 2 3 0 0>, <&dma1 3 3 0 0>;
+	dma-names = "rx", "tx";
 };
 
 /* GSL6157 fingerprint module connector: STD on PB5, IRQ on PA12 */
