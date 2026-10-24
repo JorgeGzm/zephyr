@@ -408,6 +408,15 @@
 			status = "disabled";
 		};
 
+		tsi: tsi@40024000 {
+			compatible = "gd,gd32-tsi";
+			reg = <0x40024000 0x400>;
+			interrupts = <97 0>;
+			clocks = <&cctl GD32_CLOCK_TSI>;
+			resets = <&rctl GD32_RESET_TSI>;
+			status = "disabled";
+		};
+
 		dma0: dma@40026000 {
 			compatible = "gd,gd32-dma-v1";
 			reg = <0x40026000 0x400>;
