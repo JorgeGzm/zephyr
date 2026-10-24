@@ -24,13 +24,20 @@
 #define CHXCTL_PERIEN_OFFSET	  ((uint32_t)25U)
 #define GD32_DMA_CHXCTL_DIR	  BIT(6)
 #define GD32_DMA_CHXCTL_M2M	  BIT(7)
-#define GD32_DMA_INTERRUPT_ERRORS (DMA_CHXCTL_SDEIE | DMA_CHXCTL_TAEIE)
-#define GD32_DMA_FLAG_ERRORS	  (DMA_FLAG_SDE | DMA_FLAG_TAE)
+/*
+ * The single data mode and FIFO exceptions do not affect the transfer (the
+ * request is served once the bus or the FIFO allows it): only the transfer
+ * access error fails a transfer. The exception flags are only cleared.
+ */
+#define GD32_DMA_INTERRUPT_ERRORS DMA_CHXCTL_TAEIE
+#define GD32_DMA_FLAG_ERRORS	  DMA_FLAG_TAE
+#define GD32_DMA_FLAG_EXCEPTIONS  (DMA_FLAG_SDE | DMA_FLAG_FEE)
 #else
 #define GD32_DMA_CHXCTL_DIR	  BIT(4)
 #define GD32_DMA_CHXCTL_M2M	  BIT(14)
 #define GD32_DMA_INTERRUPT_ERRORS DMA_CHXCTL_ERRIE
 #define GD32_DMA_FLAG_ERRORS	  DMA_FLAG_ERR
+#define GD32_DMA_FLAG_EXCEPTIONS  0U
 #endif
 
 #ifdef CONFIG_SOC_SERIES_GD32F3X0
@@ -596,7 +603,8 @@ static int dma_gd32_stop(const struct device *dev, uint32_t ch)
 	gd32_dma_interrupt_disable(
 		cfg->reg, ch, DMA_CHXCTL_FTFIE | GD32_DMA_INTERRUPT_ERRORS);
 	gd32_dma_interrupt_flag_clear(cfg->reg, ch,
-				      DMA_FLAG_FTF | GD32_DMA_FLAG_ERRORS);
+				      DMA_FLAG_FTF | GD32_DMA_FLAG_ERRORS |
+					      GD32_DMA_FLAG_EXCEPTIONS);
 	gd32_dma_channel_disable(cfg->reg, ch);
 	data->channels[ch].busy = false;
 
@@ -664,9 +672,10 @@ static void dma_gd32_isr(const struct device *dev)
 	const struct dma_gd32_config *cfg = dev->config;
 	struct dma_gd32_data *data = dev->data;
 	uint32_t errflag, ftfflag;
-	int err = 0;
+	int err;
 
 	for (uint32_t i = 0; i < cfg->channels; i++) {
+		err = 0;
 		errflag = gd32_dma_interrupt_flag_get(cfg->reg, i,
 						      GD32_DMA_FLAG_ERRORS);
 		ftfflag =
@@ -681,7 +690,8 @@ static void dma_gd32_isr(const struct device *dev)
 		}
 
 		gd32_dma_interrupt_flag_clear(
-			cfg->reg, i, DMA_FLAG_FTF | GD32_DMA_FLAG_ERRORS);
+			cfg->reg, i,
+			DMA_FLAG_FTF | GD32_DMA_FLAG_ERRORS | GD32_DMA_FLAG_EXCEPTIONS);
 		data->channels[i].busy = false;
 
 		if (data->channels[i].callback) {
