@@ -9,6 +9,7 @@
 #include <gd/gd32w51x/gd32w515xi.dtsi>
 #include "gd_xd_w515_eval-pinctrl.dtsi"
 #include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/dma/gd32_dma.h>
 
 / {
 	model = "GigaDevice GD-xD-W515-EVAL";
@@ -205,12 +206,13 @@
 	charger: charger@40 {
 		compatible = "gd,gd30bc2416";
 		reg = <0x40>;
-		/*
-		 * Q3 inverts the low pulse of the IRQ output. ISET is 30 kOhm
-		 * (R34); the charge current it sets is not documented, so the
-		 * constant charge current property is left out.
-		 */
+		/* Q3 inverts the low pulse of the IRQ output */
 		int-gpios = <&gpiob 2 GPIO_ACTIVE_HIGH>;
+		/*
+		 * ISET is 30 kOhm (R34). The datasheet gives 0.5 A for 20 kOhm,
+		 * that is I = 10 V / R: 333 mA.
+		 */
+		constant-charge-current-max-microamp = <333333>;
 	};
 };
 
@@ -228,6 +230,12 @@
 	pinctrl-0 = <&spi1_default>;
 	pinctrl-names = "default";
 	cs-gpios = <&gpiob 8 GPIO_ACTIVE_LOW>;
+	/*
+	 * Used with CONFIG_SPI_GD32_DMA: DMA0 channels 3 (RX) and 4 (TX),
+	 * request 0. USART2_TX can only use these channels too.
+	 */
+	dmas = <&dma0 3 0 GD32_DMA_PRIORITY_HIGH 0>, <&dma0 4 0 0 0>;
+	dma-names = "rx", "tx";
 };
 
 /* GD25Q128E (marked GD25T28E) 16 MiB QSPI NOR flash */
