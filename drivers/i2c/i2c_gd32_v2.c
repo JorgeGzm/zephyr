@@ -99,7 +99,6 @@ static int i2c_gd32_v2_wait(uint32_t reg, uint32_t flag)
 
 	while ((I2C_STAT(reg) & flag) == 0U) {
 		if (I2C_STAT(reg) & I2C_STAT_NACK) {
-			I2C_STATC(reg) = I2C_STATC_NACKC | I2C_STATC_STPDETC;
 			return -EIO; /* address or data not acknowledged */
 		}
 		if (++elapsed > I2C_GD32_V2_TIMEOUT_US) {
@@ -121,6 +120,29 @@ static int i2c_gd32_v2_wait_idle(uint32_t reg)
 		k_busy_wait(1);
 	}
 	return 0;
+}
+
+/*
+ * After a NACK: flush the byte that may be left in TDATA, or it would be sent
+ * at the start of the next transfer, and complete only once the STOP is on
+ * the bus. With AUTOEND the hardware has already sent the STOP and the STOP
+ * bit is ignored.
+ */
+static void i2c_gd32_v2_nack_recover(uint32_t reg)
+{
+	uint32_t elapsed = 0U;
+
+	I2C_STAT(reg) |= I2C_STAT_TBE;
+
+	if ((I2C_STAT(reg) & I2C_STAT_STPDET) == 0U) {
+		I2C_CTL1(reg) |= I2C_CTL1_STOP;
+	}
+
+	while ((I2C_STAT(reg) & I2C_STAT_STPDET) == 0U && ++elapsed <= I2C_GD32_V2_TIMEOUT_US) {
+		k_busy_wait(1);
+	}
+
+	I2C_STATC(reg) = I2C_STATC_NACKC | I2C_STATC_STPDETC;
 }
 
 /* One message: START (or repeated START) -> data -> STOP or transfer-complete. */
@@ -203,7 +225,10 @@ static int i2c_gd32_v2_transfer(const struct device *dev, struct i2c_msg *msgs, 
 		bool do_stop = ((i == (num_msgs - 1U)) || (msgs[i].flags & I2C_MSG_STOP) != 0U);
 
 		err = i2c_gd32_v2_msg(cfg->reg, addr, &msgs[i], do_stop);
-		if (err < 0) {
+		if (err == -EIO) {
+			i2c_gd32_v2_nack_recover(cfg->reg);
+			break;
+		} else if (err < 0) {
 			/* Force a STOP so the bus is released on error. */
 			I2C_CTL1(cfg->reg) |= I2C_CTL1_STOP;
 			break;
