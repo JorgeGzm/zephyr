@@ -9,7 +9,9 @@
  * with polled transfers. Commands and addresses use one line; with the
  * quad-enable-requirements property, reads (0x6b) and page programs (0x32)
  * move the data on four lines (1-1-4). Memories up to 16 MiB (3-byte
- * addresses) are supported.
+ * addresses) are supported. With CONFIG_FLASH_GD32_QSPI_DMA, the data of the
+ * longer reads is moved by the DMA channel given by the "rx" dmas entry of
+ * the controller.
  */
 
 #define DT_DRV_COMPAT gd_gd32_qspi_nor
@@ -20,6 +22,10 @@
 #include <zephyr/device.h>
 #include <zephyr/drivers/clock_control.h>
 #include <zephyr/drivers/clock_control/gd32.h>
+#ifdef CONFIG_FLASH_GD32_QSPI_DMA
+#include <zephyr/drivers/dma.h>
+#include <zephyr/drivers/dma/dma_gd32.h>
+#endif
 #include <zephyr/drivers/flash.h>
 #include <zephyr/drivers/pinctrl.h>
 #include <zephyr/drivers/reset.h>
@@ -58,6 +64,7 @@ LOG_MODULE_REGISTER(flash_gd32_qspi, CONFIG_FLASH_LOG_LEVEL);
 #define GD32_QSPI_STAT_TERR BIT(0)
 #define GD32_QSPI_STAT_TC   BIT(1)
 #define GD32_QSPI_STAT_FT   BIT(2)
+#define GD32_QSPI_STAT_DMAEN BIT(16)
 #define GD32_QSPI_STATC_ALL (BIT(0) | BIT(1) | BIT(3) | BIT(4) | BIT(5))
 
 #define GD32_QSPI_TCFG_IMOD_POS    8U
@@ -80,6 +87,10 @@ LOG_MODULE_REGISTER(flash_gd32_qspi, CONFIG_FLASH_LOG_LEVEL);
 #define GD32_QSPI_PAGE_SIZE   256U
 #define GD32_QSPI_SECTOR_SIZE KB(4)
 #define GD32_QSPI_BLOCK_SIZE  KB(64)
+
+/* Reads of at least this size go through the DMA */
+#define GD32_QSPI_DMA_MIN_LEN 64U
+#define GD32_QSPI_DMA_TIMEOUT K_MSEC(1000)
 
 /* Polling bounds: one transfer step, a page program or erase, a chip erase */
 #define GD32_QSPI_STEP_TIMEOUT_US 10000U
@@ -111,6 +122,76 @@ struct flash_gd32_qspi_config {
 struct flash_gd32_qspi_data {
 	struct k_sem lock;
 };
+
+#ifdef CONFIG_FLASH_GD32_QSPI_DMA
+/* The controller has a single instance */
+static const struct device *const qspi_dma_dev =
+	DEVICE_DT_GET(DT_DMAS_CTLR_BY_NAME(GD32_QSPI_NODE, rx));
+static const uint32_t qspi_dma_channel = DT_DMAS_CELL_BY_NAME(GD32_QSPI_NODE, rx, channel);
+static const uint32_t qspi_dma_slot = DT_DMAS_CELL_BY_NAME(GD32_QSPI_NODE, rx, slot);
+static const uint32_t qspi_dma_priority =
+	GD32_DMA_CONFIG_PRIORITY(DT_DMAS_CELL_BY_NAME(GD32_QSPI_NODE, rx, config));
+static K_SEM_DEFINE(qspi_dma_done, 0, 1);
+static int qspi_dma_status;
+
+static void qspi_dma_callback(const struct device *dev, void *user_data, uint32_t channel,
+			      int status)
+{
+	qspi_dma_status = status;
+	k_sem_give(&qspi_dma_done);
+}
+
+/* Move the data phase of a read transfer with the DMA; the transfer starts with addr */
+static int qspi_dma_read(const struct flash_gd32_qspi_config *cfg, uint32_t addr, uint8_t *buf,
+			 size_t len)
+{
+	struct dma_block_config blk = {
+		.source_address = cfg->reg + GD32_QSPI_DATA,
+		.source_addr_adj = DMA_ADDR_ADJ_NO_CHANGE,
+		.dest_address = (uint32_t)buf,
+		.dest_addr_adj = DMA_ADDR_ADJ_INCREMENT,
+		.block_size = len,
+	};
+	struct dma_config dma_cfg = {
+		.channel_direction = PERIPHERAL_TO_MEMORY,
+		.dma_slot = qspi_dma_slot,
+		.channel_priority = qspi_dma_priority,
+		.source_data_size = 1U,
+		.dest_data_size = 1U,
+		.source_burst_length = 1U,
+		.dest_burst_length = 1U,
+		.block_count = 1U,
+		.head_block = &blk,
+		.dma_callback = qspi_dma_callback,
+	};
+	int ret;
+
+	k_sem_reset(&qspi_dma_done);
+
+	ret = dma_config(qspi_dma_dev, qspi_dma_channel, &dma_cfg);
+	if (ret == 0) {
+		ret = dma_start(qspi_dma_dev, qspi_dma_channel);
+	}
+	if (ret < 0) {
+		return ret;
+	}
+
+	sys_write32(sys_read32(cfg->reg + GD32_QSPI_STAT) | GD32_QSPI_STAT_DMAEN,
+		    cfg->reg + GD32_QSPI_STAT);
+	sys_write32(addr, cfg->reg + GD32_QSPI_ADDR);
+
+	ret = k_sem_take(&qspi_dma_done, GD32_QSPI_DMA_TIMEOUT);
+	if (ret == 0) {
+		ret = qspi_dma_status;
+	}
+
+	sys_write32(sys_read32(cfg->reg + GD32_QSPI_STAT) & ~GD32_QSPI_STAT_DMAEN,
+		    cfg->reg + GD32_QSPI_STAT);
+	(void)dma_stop(qspi_dma_dev, qspi_dma_channel);
+
+	return ret;
+}
+#endif /* CONFIG_FLASH_GD32_QSPI_DMA */
 
 static const struct flash_parameters flash_gd32_qspi_parameters = {
 	.write_block_size = 1,
@@ -192,6 +273,19 @@ static int qspi_xfer(const struct flash_gd32_qspi_config *cfg, uint8_t opcode, b
 	}
 
 	sys_write32(tcfg, cfg->reg + GD32_QSPI_TCFG);
+
+#ifdef CONFIG_FLASH_GD32_QSPI_DMA
+	/* Reads made before the DMA controller is initialized are polled */
+	if (read && has_addr && len >= GD32_QSPI_DMA_MIN_LEN && !k_is_in_isr() &&
+	    device_is_ready(qspi_dma_dev)) {
+		ret = qspi_dma_read(cfg, addr, buf, len);
+		if (ret < 0) {
+			goto abort;
+		}
+		len = 0U;
+		has_addr = false;
+	}
+#endif /* CONFIG_FLASH_GD32_QSPI_DMA */
 
 	if (has_addr) {
 		sys_write32(addr, cfg->reg + GD32_QSPI_ADDR);

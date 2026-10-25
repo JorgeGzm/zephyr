@@ -22,4 +22,13 @@ config FLASH_GD32_QSPI_INIT_PRIORITY
 	help
 	  Device initialization priority of the GD32 QSPI NOR flash driver.
 
+config FLASH_GD32_QSPI_DMA
+	bool "GD32 QSPI NOR flash DMA reads"
+	default y if $(dt_nodelabel_has_prop,qspi,dmas)
+	select DMA
+	help
+	  Move the data of the longer reads with the DMA channel given by the
+	  "rx" entry of the dmas property of the QSPI controller, instead of
+	  polling the FIFO.
+
 endif # FLASH_GD32_QSPI
