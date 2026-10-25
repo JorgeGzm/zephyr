@@ -247,6 +247,12 @@
 	status = "okay";
 	pinctrl-0 = <&qspi_default>;
 	pinctrl-names = "default";
+	/*
+	 * Reads through DMA1 channel 0, request 5 (CONFIG_FLASH_GD32_QSPI_DMA).
+	 * The user manual also lists channel 1, which gets no request.
+	 */
+	dmas = <&dma1 0 5 0 0>;
+	dma-names = "rx";
 
 	gd25q128: qspi-nor-flash@0 {
 		compatible = "gd,gd32-qspi-nor";
