@@ -5,10 +5,18 @@
  */
 
 /*
- * TIMER2 is a 32-bit general timer, TIMER5 a 16-bit basic one. Both are
- * clocked at 160 MHz; slow the 16-bit one down so the periods the test uses
- * fit in its range.
+ * TIMER2 is a 32-bit general timer; TIMER0 (advanced), TIMER15 and TIMER16
+ * are 16-bit timers with alarm channels and TIMER5 a 16-bit basic one. All
+ * are clocked at 160 MHz; slow the 16-bit ones down so the periods the test
+ * uses fit in their range. The timers with alarm channels count at 100 kHz:
+ * with longer ticks, the guard period of the late alarm tests is shorter
+ * than the delay the test leaves before setting the alarm.
  */
+&timer0 {
+	status = "okay";
+	prescaler = <1599>;
+};
+
 &timer2 {
 	status = "okay";
 };
@@ -16,4 +24,14 @@
 &timer5 {
 	status = "okay";
 	prescaler = <15999>;
+};
+
+&timer15 {
+	status = "okay";
+	prescaler = <1599>;
+};
+
+&timer16 {
+	status = "okay";
+	prescaler = <1599>;
 };
