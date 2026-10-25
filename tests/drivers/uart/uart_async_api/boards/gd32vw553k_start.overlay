@@ -1,0 +1,29 @@
+/*
+ * Copyright (c) 2026 Jorge Guzman
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * USART0 on PA0 (TX) and PA1 (RX) of the J1 header: wire them together.
+ */
+
+&pinctrl {
+	usart0_loopback: usart0_loopback {
+		group1 {
+			pinmux = <USART0_TX_PA0>, <USART0_RX_PA1>;
+		};
+	};
+};
+
+&dma {
+	status = "okay";
+};
+
+dut: &usart0 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&usart0_loopback>;
+	pinctrl-names = "default";
+	/* TX on DMA channel 7, RX on channel 2, request 4 */
+	dmas = <&dma 7 4 0 0>, <&dma 2 4 0 0>;
+	dma-names = "tx", "rx";
+};
