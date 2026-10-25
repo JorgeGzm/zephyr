@@ -403,7 +403,8 @@
 
 		qspi: qspi@40025800 {
 			compatible = "gd,gd32-qspi";
-			reg = <0x40025800 0x400>;
+			reg = <0x40025800 0x400>, <0x90000000 DT_SIZE_M(128)>;
+			reg-names = "qspi", "qspi_mm";
 			clocks = <&cctl GD32_CLOCK_QSPI>;
 			resets = <&rctl GD32_RESET_QSPI>;
 			#address-cells = <1>;

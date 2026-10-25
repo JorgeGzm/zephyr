@@ -7,6 +7,9 @@ description: |
   With CONFIG_FLASH_GD32_QSPI_DMA, the reads use the DMA channel given by
   the "rx" entry of the dmas property.
 
+  The optional second reg entry, named "qspi_mm", is the window where the
+  memory appears in the memory-mapped mode (CONFIG_FLASH_GD32_QSPI_MEMMAP).
+
 compatible: "gd,gd32-qspi"
 
 include: [base.yaml, pinctrl-device.yaml, reset-device.yaml]

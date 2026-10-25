@@ -11,7 +11,9 @@
  * move the data on four lines (1-1-4). Memories up to 16 MiB (3-byte
  * addresses) are supported. With CONFIG_FLASH_GD32_QSPI_DMA, the data of the
  * longer reads is moved by the DMA channel given by the "rx" dmas entry of
- * the controller.
+ * the controller. With CONFIG_FLASH_GD32_QSPI_MEMMAP, the controller stays in
+ * the memory-mapped mode and the memory is read in place through the
+ * "qspi_mm" window; the other commands leave the mode while they run.
  */
 
 #define DT_DRV_COMPAT gd_gd32_qspi_nor
@@ -79,6 +81,7 @@ LOG_MODULE_REGISTER(flash_gd32_qspi, CONFIG_FLASH_LOG_LEVEL);
 
 #define GD32_QSPI_FMOD_INDIRECT_WRITE 0U
 #define GD32_QSPI_FMOD_INDIRECT_READ  1U
+#define GD32_QSPI_FMOD_MEMORY_MAP     3U
 
 /* 24-bit addresses, 8 dummy cycles for the fast read and SFDP commands */
 #define GD32_QSPI_ADDR_SIZE  3U
@@ -109,6 +112,9 @@ LOG_MODULE_REGISTER(flash_gd32_qspi, CONFIG_FLASH_LOG_LEVEL);
 
 struct flash_gd32_qspi_config {
 	uint32_t reg;
+#ifdef CONFIG_FLASH_GD32_QSPI_MEMMAP
+	uintptr_t mm_base;
+#endif
 	uint16_t clkid;
 	struct reset_dt_spec reset;
 	const struct pinctrl_dev_config *pcfg;
@@ -236,6 +242,67 @@ static int qspi_wait_idle(const struct flash_gd32_qspi_config *cfg)
 	return 0;
 }
 
+#ifdef CONFIG_FLASH_GD32_QSPI_MEMMAP
+/* The controller has a single instance */
+static bool qspi_mm_active;
+
+/* Leave the memory-mapped mode: the controller keeps CS low to prefetch */
+static void qspi_memmap_exit(const struct flash_gd32_qspi_config *cfg)
+{
+	if (!qspi_mm_active) {
+		return;
+	}
+
+	sys_write32(sys_read32(cfg->reg + GD32_QSPI_CTL) | GD32_QSPI_CTL_ABORT,
+		    cfg->reg + GD32_QSPI_CTL);
+	(void)qspi_wait_idle(cfg);
+	sys_write32(GD32_QSPI_STATC_ALL, cfg->reg + GD32_QSPI_STATC);
+	qspi_mm_active = false;
+}
+
+/* Enter the memory-mapped mode with the read command of the memory */
+static int qspi_memmap_enter(const struct flash_gd32_qspi_config *cfg)
+{
+	bool quad = cfg->qer != JESD216_DW15_QER_NONE;
+	uint32_t tcfg;
+	int ret;
+
+	if (qspi_mm_active) {
+		return 0;
+	}
+
+	ret = qspi_wait_idle(cfg);
+	if (ret < 0) {
+		return ret;
+	}
+
+	sys_write32(GD32_QSPI_STATC_ALL, cfg->reg + GD32_QSPI_STATC);
+
+	tcfg = (quad ? SPI_NOR_CMD_QREAD : SPI_NOR_CMD_READ_FAST) |
+	       (GD32_QSPI_LINES_1 << GD32_QSPI_TCFG_IMOD_POS) |
+	       (GD32_QSPI_LINES_1 << GD32_QSPI_TCFG_ADDRMOD_POS) |
+	       ((GD32_QSPI_ADDR_SIZE - 1U) << GD32_QSPI_TCFG_ADDRSZ_POS) |
+	       (GD32_QSPI_DUMMY_READ << GD32_QSPI_TCFG_DUMYC_POS) |
+	       ((quad ? GD32_QSPI_LINES_4 : GD32_QSPI_LINES_1) << GD32_QSPI_TCFG_DATAMOD_POS) |
+	       (GD32_QSPI_FMOD_MEMORY_MAP << GD32_QSPI_TCFG_FMOD_POS);
+	sys_write32(tcfg, cfg->reg + GD32_QSPI_TCFG);
+	qspi_mm_active = true;
+
+	return 0;
+}
+#endif /* CONFIG_FLASH_GD32_QSPI_MEMMAP */
+
+/* Go back to the memory-mapped mode after a command, when it is used */
+static int qspi_memmap_resume(const struct flash_gd32_qspi_config *cfg)
+{
+#ifdef CONFIG_FLASH_GD32_QSPI_MEMMAP
+	return qspi_memmap_enter(cfg);
+#else
+	ARG_UNUSED(cfg);
+	return 0;
+#endif
+}
+
 /*
  * Run one indirect mode transfer: the opcode, an optional 24-bit address,
  * optional dummy cycles and an optional data phase, all on one line. The
@@ -248,6 +315,10 @@ static int qspi_xfer(const struct flash_gd32_qspi_config *cfg, uint8_t opcode, b
 {
 	uint32_t tcfg;
 	int ret;
+
+#ifdef CONFIG_FLASH_GD32_QSPI_MEMMAP
+	qspi_memmap_exit(cfg);
+#endif
 
 	ret = qspi_wait_idle(cfg);
 	if (ret < 0) {
@@ -406,6 +477,12 @@ static int flash_gd32_qspi_read(const struct device *dev, off_t offset, void *da
 	}
 
 	k_sem_take(&dev_data->lock, K_FOREVER);
+#ifdef CONFIG_FLASH_GD32_QSPI_MEMMAP
+	ret = qspi_memmap_enter(cfg);
+	if (ret == 0) {
+		memcpy(data, (const void *)(cfg->mm_base + (uintptr_t)offset), len);
+	}
+#else
 	if (qspi_is_quad(cfg)) {
 		ret = qspi_xfer(cfg, SPI_NOR_CMD_QREAD, true, offset, GD32_QSPI_DUMMY_READ,
 				GD32_QSPI_LINES_4, data, len, true);
@@ -413,6 +490,7 @@ static int flash_gd32_qspi_read(const struct device *dev, off_t offset, void *da
 		ret = qspi_transfer(cfg, SPI_NOR_CMD_READ_FAST, true, offset, GD32_QSPI_DUMMY_READ,
 				    data, len, true);
 	}
+#endif
 	k_sem_give(&dev_data->lock);
 
 	return ret;
@@ -455,6 +533,10 @@ static int flash_gd32_qspi_write(const struct device *dev, off_t offset, const v
 		offset += chunk;
 		src += chunk;
 		len -= chunk;
+	}
+
+	if (ret == 0) {
+		ret = qspi_memmap_resume(cfg);
 	}
 
 	k_sem_give(&dev_data->lock);
@@ -508,6 +590,10 @@ static int flash_gd32_qspi_erase(const struct device *dev, off_t offset, size_t 
 	}
 
 out:
+	if (ret == 0) {
+		ret = qspi_memmap_resume(cfg);
+	}
+
 	k_sem_give(&dev_data->lock);
 
 	return ret;
@@ -559,6 +645,9 @@ static int flash_gd32_qspi_read_jedec_id(const struct device *dev, uint8_t *id)
 
 	k_sem_take(&dev_data->lock, K_FOREVER);
 	ret = qspi_read_jedec_id(cfg, id);
+	if (ret == 0) {
+		ret = qspi_memmap_resume(cfg);
+	}
 	k_sem_give(&dev_data->lock);
 
 	return ret;
@@ -577,6 +666,9 @@ static int flash_gd32_qspi_sfdp_read(const struct device *dev, off_t offset, voi
 	k_sem_take(&dev_data->lock, K_FOREVER);
 	ret = qspi_transfer(cfg, JESD216_CMD_READ_SFDP, true, offset, GD32_QSPI_DUMMY_READ, data,
 			    len, true);
+	if (ret == 0) {
+		ret = qspi_memmap_resume(cfg);
+	}
 	k_sem_give(&dev_data->lock);
 
 	return ret;
@@ -728,10 +820,15 @@ static int flash_gd32_qspi_init(const struct device *dev)
 	LOG_INF("%u KiB NOR flash, SCK %u Hz, %s", cfg->flash_size / 1024U, ahb_rate / (psc + 1U),
 		qspi_is_quad(cfg) ? "1-1-4" : "1-1-1");
 
-	return 0;
+	return qspi_memmap_resume(cfg);
 }
 
 BUILD_ASSERT(DT_INST_PROP(0, size) / 8 <= MB(16), "only 3-byte addresses are supported");
+
+#ifdef CONFIG_FLASH_GD32_QSPI_MEMMAP
+BUILD_ASSERT(DT_REG_HAS_NAME(GD32_QSPI_NODE, qspi_mm),
+	     "the memory-mapped mode needs the qspi_mm reg entry of the controller");
+#endif
 
 #define GD32_QSPI_QER(inst)                                                                        \
 	_CONCAT(JESD216_DW15_QER_VAL_,                                                             \
@@ -746,7 +843,10 @@ BUILD_ASSERT((GD32_QSPI_QER(0) == JESD216_DW15_QER_VAL_NONE) ||
 PINCTRL_DT_DEFINE(GD32_QSPI_NODE);
 
 static const struct flash_gd32_qspi_config flash_gd32_qspi_cfg = {
-	.reg = DT_REG_ADDR(GD32_QSPI_NODE),
+	.reg = DT_REG_ADDR_BY_IDX(GD32_QSPI_NODE, 0),
+#ifdef CONFIG_FLASH_GD32_QSPI_MEMMAP
+	.mm_base = DT_REG_ADDR_BY_NAME(GD32_QSPI_NODE, qspi_mm),
+#endif
 	.clkid = DT_CLOCKS_CELL(GD32_QSPI_NODE, id),
 	.reset = RESET_DT_SPEC_GET(GD32_QSPI_NODE),
 	.pcfg = PINCTRL_DT_DEV_CONFIG_GET(GD32_QSPI_NODE),

@@ -31,4 +31,13 @@ config FLASH_GD32_QSPI_DMA
 	  "rx" entry of the dmas property of the QSPI controller, instead of
 	  polling the FIFO.
 
+config FLASH_GD32_QSPI_MEMMAP
+	bool "GD32 QSPI NOR flash memory-mapped mode"
+	help
+	  Keep the controller in the memory-mapped mode, where the memory is
+	  read through the "qspi_mm" window of the QSPI controller, so that
+	  code and data can be used in place. Reads are copies from the
+	  window; writes, erases and the other commands leave the mode for
+	  the indirect mode and enter it again when done.
+
 endif # FLASH_GD32_QSPI
