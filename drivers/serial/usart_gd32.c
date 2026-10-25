@@ -217,11 +217,12 @@ static int usart_gd32_configure(const struct device *dev, const struct uart_conf
 	case UART_CFG_DATA_BITS_7:
 		break;
 	default:
-		return -EINVAL;
+		return -ENOTSUP;
 	}
 
+	/* 7 data bits need a parity bit to fill the 8-bit word */
 	if (cfg_new->data_bits == UART_CFG_DATA_BITS_7 && cfg_new->parity == UART_CFG_PARITY_NONE) {
-		return -EINVAL;
+		return -ENOTSUP;
 	}
 
 	/* Map word length depending on requested data bits and parity */
