@@ -43,7 +43,8 @@
 
 	adc0_default: adc0_default {
 		group1 {
-			pinmux = <ADC_IN1_PA1>, <ADC_IN2_PA2>, <ADC_IN3_PA3>, <ADC_IN6_PC2>;
+			pinmux = <ADC_IN1_PA1>, <ADC_IN2_PA2>, <ADC_IN3_PA3>, <ADC_IN4_PC0>,
+				 <ADC_IN5_PC1>, <ADC_IN6_PC2>;
 		};
 	};
 

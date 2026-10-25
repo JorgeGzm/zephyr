@@ -76,7 +76,8 @@ NTC            PA1, PA2, PA3                        coil, battery and USB
                                                     thermistors, IN1..IN3
 Battery        PC2                                  INA181A1 current sense,
 current                                             IN6
-VBUS           PC1 (INT_VBUS/2)                     high with the micro-USB
+VBUS           PC1 (INT_VBUS/2), PC0 (INT_VBUS2/2)  halved supply voltages,
+                                                    IN5 and IN4
 Microphone     PA15                                 digital output
 Touch key      PB14 (electrode), PB12 (capacitor)   TSI group 2
 QSPI flash     PA4 (SCK), PA5 (CS), PA6, PA7,       IO0..IO3, AF3
@@ -88,7 +89,9 @@ The board devicetree holds the charger enabled (CHRG_EN high) and the heater off
 hogs. The three NTC thermistors (10 kOhm at 25 C, 10 kOhm pull-up to 3.3 V) are
 ``ntc-thermistor-generic`` sensors (``ntc_coil``, ``ntc_battery``, ``ntc_usb``), and the
 battery current is a ``current-sense-amplifier`` (``battery_current``): 20 mOhm shunt, gain
-20, output offset by the 1.8 V REF3318 reference.
+20, output offset by the 1.8 V REF3318 reference. The supply voltages on PC1 and PC0, halved by
+10 kOhm / 10 kOhm dividers, are the ``voltage-divider`` sensors ``vbus`` (micro-USB) and
+``vbus2`` (GD-Link USB).
 
 The vibration motor driver input is the ``motor`` ``pwm-leds`` node on TIMER1_CH0. The heater
 stays a GPIO held off: its P-MOSFET switches on with a low gate, and a timer output can drive

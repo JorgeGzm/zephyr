@@ -153,6 +153,24 @@
 		zero-current-voltage-mv = <1800>;
 	};
 
+	/*
+	 * Supply voltages halved by 10 kOhm / 10 kOhm dividers: INT_VBUS on PC1
+	 * (micro-USB) and INT_VBUS2 on PC0 (GD-Link USB).
+	 */
+	vbus: vbus {
+		compatible = "voltage-divider";
+		io-channels = <&adc0 5>;
+		output-ohms = <10000>;
+		full-ohms = <20000>;
+	};
+
+	vbus2: vbus2 {
+		compatible = "voltage-divider";
+		io-channels = <&adc0 4>;
+		output-ohms = <10000>;
+		full-ohms = <20000>;
+	};
+
 	aliases {
 		led0 = &led1;
 		led1 = &led2;
@@ -283,7 +301,10 @@
 	#address-cells = <1>;
 	#size-cells = <0>;
 
-	/* NTC_COIL (PA1), NTC_Battery (PA2), NTC_USB (PA3), ADC_I_VBAT (PC2) */
+	/*
+	 * NTC_COIL (PA1), NTC_Battery (PA2), NTC_USB (PA3), INT_VBUS2 (PC0),
+	 * INT_VBUS (PC1), ADC_I_VBAT (PC2)
+	 */
 	channel@1 {
 		reg = <1>;
 		zephyr,gain = "ADC_GAIN_1";
@@ -304,6 +325,24 @@
 
 	channel@3 {
 		reg = <3>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,vref-mv = <3300>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+
+	channel@4 {
+		reg = <4>;
+		zephyr,gain = "ADC_GAIN_1";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,vref-mv = <3300>;
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,resolution = <12>;
+	};
+
+	channel@5 {
+		reg = <5>;
 		zephyr,gain = "ADC_GAIN_1";
 		zephyr,reference = "ADC_REF_INTERNAL";
 		zephyr,vref-mv = <3300>;
