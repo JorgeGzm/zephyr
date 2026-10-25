@@ -102,6 +102,7 @@ static int clock_control_gd32_get_rate(const struct device *dev,
 	uint16_t id = *(uint16_t *)sys;
 	uint32_t cfg;
 	uint8_t psc;
+	uint8_t apb_exp = 0U;
 
 	cfg = sys_read32(config->base + RCU_CFG0_OFFSET);
 
@@ -129,12 +130,14 @@ static int clock_control_gd32_get_rate(const struct device *dev,
 	case RCU_ADDAPB1EN_OFFSET:
 #endif
 		psc = (cfg & RCU_CFG0_APB1PSC_MSK) >> RCU_CFG0_APB1PSC_POS;
-		*rate = CPU_FREQ >> apb1_exp[psc];
+		apb_exp = apb1_exp[psc];
+		*rate = CPU_FREQ >> apb_exp;
 		break;
 #if !defined(CONFIG_SOC_SERIES_GD32C2X1)
 	case RCU_APB2EN_OFFSET:
 		psc = (cfg & RCU_CFG0_APB2PSC_MSK) >> RCU_CFG0_APB2PSC_POS;
-		*rate = CPU_FREQ >> apb2_exp[psc];
+		apb_exp = apb2_exp[psc];
+		*rate = CPU_FREQ >> apb_exp;
 		break;
 #endif
 	default:
@@ -183,9 +186,10 @@ static int clock_control_gd32_get_rate(const struct device *dev,
 		 * If the APB prescaler equals 1, the timer clock frequencies
 		 * are set to the same frequency as that of the APB domain.
 		 * Otherwise, they are set to twice the frequency of the APB
-		 * domain.
+		 * domain. The prescaler field encodes 1 as any of 0b0xx: test
+		 * the division it selects, not the field.
 		 */
-		if (psc != 1U) {
+		if (apb_exp != 0U) {
 			*rate *= 2U;
 		}
 #endif /* CONFIG_SOC_SERIES_GD32F4XX */
