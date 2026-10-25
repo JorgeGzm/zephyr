@@ -91,17 +91,22 @@ static void gd32_pm_rtc_calibrate(void)
 {
 	uint32_t start;
 	uint32_t cycles;
+	int ret;
 
-	if (gd32_pm_rtc_ss_edge() < 0) {
-		return;
-	}
+	ret = gd32_pm_rtc_ss_edge();
 	start = k_cycle_get_32();
-	for (uint32_t i = 0U; i < GD32_PM_CALIB_TICKS; i++) {
-		if (gd32_pm_rtc_ss_edge() < 0) {
-			return;
-		}
+	for (uint32_t i = 0U; ret == 0 && i < GD32_PM_CALIB_TICKS; i++) {
+		ret = gd32_pm_rtc_ss_edge();
 	}
 	cycles = k_cycle_get_32() - start;
+
+	/* Reading RTC_SS locked the TIME and DATE shadows: release them */
+	(void)RTC_TIME;
+	(void)RTC_DATE;
+
+	if (ret < 0) {
+		return;
+	}
 
 	gd32_pm_rtc_clock_hz = (uint32_t)(((uint64_t)GD32_PM_CALIB_TICKS * gd32_pm_rtc_div_a() *
 					   sys_clock_hw_cycles_per_sec()) /

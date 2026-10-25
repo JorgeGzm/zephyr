@@ -750,18 +750,22 @@ static int rtc_gd32_irc32k_sync_prescaler(const struct rtc_gd32_config *cfg,
 	int ret;
 
 	ret = rtc_gd32_ss_edge(cfg);
+	start = k_cycle_get_32();
+	for (uint32_t i = 0U; ret == 0 && i < ticks; i++) {
+		ret = rtc_gd32_ss_edge(cfg);
+	}
+	cycles = k_cycle_get_32() - start;
+
+	/*
+	 * Reading RTC_SS locked the TIME and DATE shadows: release them, since
+	 * leaving the init mode loads the calendar from the shadows.
+	 */
+	(void)GD32_RTC_TIME(cfg->reg);
+	(void)GD32_RTC_DATE(cfg->reg);
+
 	if (ret < 0) {
 		return ret;
 	}
-
-	start = k_cycle_get_32();
-	for (uint32_t i = 0U; i < ticks; i++) {
-		ret = rtc_gd32_ss_edge(cfg);
-		if (ret < 0) {
-			return ret;
-		}
-	}
-	cycles = k_cycle_get_32() - start;
 
 	hz = ((uint64_t)ticks * div_a * sys_clock_hw_cycles_per_sec()) / cycles;
 	*sync_prescaler = DIV_ROUND_CLOSEST(hz, async_prescaler + 1U) - 1U;
