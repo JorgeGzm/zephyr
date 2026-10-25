@@ -1,0 +1,52 @@
+/*
+ * Copyright (c) 2026 Jorge Guzman
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ *
+ * Output on TIMER3_CH2 (PB8), capture on TIMER1_CH1 (PB9). With the
+ * fingerprint module removed, wire pins 2 and 10 of its connector (P5).
+ */
+
+#include <zephyr/dt-bindings/pwm/pwm.h>
+
+/ {
+	pwm_loopback_0 {
+		compatible = "test-pwm-loopback";
+		pwms = <&pwm3 2 0 PWM_POLARITY_NORMAL>,
+		       <&pwm1 1 0 PWM_POLARITY_NORMAL>;
+	};
+};
+
+&pinctrl {
+	pwm3_loopback: pwm3_loopback {
+		group1 {
+			pinmux = <TIMER3_CH2_PB8>;
+		};
+	};
+
+	pwm1_loopback: pwm1_loopback {
+		group1 {
+			pinmux = <TIMER1_CH1_PB9>;
+		};
+	};
+};
+
+/* PB8 and PB9 belong to the fingerprint SPI */
+&spi1 {
+	status = "disabled";
+};
+
+&timer3 {
+	status = "okay";
+	prescaler = <179>;
+
+	pwm3: pwm {
+		status = "okay";
+		pinctrl-0 = <&pwm3_loopback>;
+		pinctrl-names = "default";
+	};
+};
+
+&pwm1 {
+	pinctrl-0 = <&pwm1_loopback>;
+};
