@@ -348,7 +348,7 @@
 			interrupt-names = "global";
 			clocks = <&cctl GD32_CLOCK_TIMER15>;
 			resets = <&rctl GD32_RESET_TIMER15>;
-			channels = <2>;
+			channels = <1>;
 			status = "disabled";
 
 			pwm15: pwm {
@@ -365,7 +365,7 @@
 			interrupt-names = "global";
 			clocks = <&cctl GD32_CLOCK_TIMER16>;
 			resets = <&rctl GD32_RESET_TIMER16>;
-			channels = <2>;
+			channels = <1>;
 			status = "disabled";
 
 			pwm16: pwm {
