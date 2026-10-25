@@ -30,11 +30,22 @@
 			#address-cells = <1>;
 			#size-cells = <1>;
 			clock-frequency = <DT_FREQ_M(180)>;
+			cpu-power-states = <&deepsleep>;
 
 			mpu: mpu@e000ed90 {
 				compatible = "arm,armv8m-mpu";
 				reg = <0xe000ed90 0x40>;
 			};
+		};
+	};
+
+	power-states {
+		/* PMU deep-sleep, woken by the RTC wake-up timer (soc power.c) */
+		deepsleep: deepsleep {
+			compatible = "zephyr,power-state";
+			power-state-name = "suspend-to-idle";
+			min-residency-us = <5000>;
+			exit-latency-us = <2000>;
 		};
 	};
 

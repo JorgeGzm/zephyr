@@ -5,4 +5,9 @@ if SOC_SERIES_GD32W51X
 
 rsource "Kconfig.defconfig.gd32*"
 
+# The SysTick stops in deep-sleep: the RTC keeps the time (soc power.c)
+choice SYSTEM_TIMER_LPM_COMPANION
+	default SYSTEM_TIMER_LPM_COMPANION_HOOKS if PM
+endchoice
+
 endif # SOC_SERIES_GD32W51X

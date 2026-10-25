@@ -14,3 +14,8 @@ config SOC_SERIES_GD32W51X
 	select GD32_HAS_AF_PINMUX
 	select GD32_HAS_IRC_32K
 	select SOC_EARLY_INIT_HOOK
+	select HAS_PM
+	select USE_GD32_DBG if PM
+	select USE_GD32_PMU if PM
+	select USE_GD32_RCU if PM
+	select USE_GD32_RTC if PM
