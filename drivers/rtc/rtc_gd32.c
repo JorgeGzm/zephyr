@@ -715,6 +715,63 @@ static int rtc_gd32_enable_clock(const struct rtc_gd32_config *cfg, uint32_t *so
 	return 0;
 }
 
+/*
+ * The IRC32K is off by a few percent. Measure it against the CPU clock, which
+ * comes from the crystal, by counting the CPU cycles over sub-second ticks of
+ * the running RTC (about 100 ms), and return the synchronous prescaler that
+ * divides it down to 1 Hz with the given asynchronous one.
+ */
+#define GD32_RTC_CALIB_RTCCLK  3200U /* RTC clocks measured: 100 ms at 32 kHz */
+#define GD32_RTC_CALIB_EDGE_MS 20U
+
+static int rtc_gd32_ss_edge(const struct rtc_gd32_config *cfg)
+{
+	uint32_t ss = GD32_RTC_SS(cfg->reg);
+	uint32_t start = k_cycle_get_32();
+	uint32_t timeout = (sys_clock_hw_cycles_per_sec() / MSEC_PER_SEC) * GD32_RTC_CALIB_EDGE_MS;
+
+	while (ss == GD32_RTC_SS(cfg->reg)) {
+		if (k_cycle_get_32() - start > timeout) {
+			return -ETIMEDOUT;
+		}
+	}
+
+	return 0;
+}
+
+static int rtc_gd32_irc32k_sync_prescaler(const struct rtc_gd32_config *cfg,
+					  uint32_t async_prescaler, uint32_t *sync_prescaler)
+{
+	uint32_t div_a = ((GD32_RTC_PSC(cfg->reg) & RTC_PSC_FACTOR_A) >> 16) + 1U;
+	uint32_t ticks = MAX(GD32_RTC_CALIB_RTCCLK / div_a, 8U);
+	uint32_t start;
+	uint32_t cycles;
+	uint64_t hz;
+	int ret;
+
+	ret = rtc_gd32_ss_edge(cfg);
+	if (ret < 0) {
+		return ret;
+	}
+
+	start = k_cycle_get_32();
+	for (uint32_t i = 0U; i < ticks; i++) {
+		ret = rtc_gd32_ss_edge(cfg);
+		if (ret < 0) {
+			return ret;
+		}
+	}
+	cycles = k_cycle_get_32() - start;
+
+	hz = ((uint64_t)ticks * div_a * sys_clock_hw_cycles_per_sec()) / cycles;
+	*sync_prescaler = DIV_ROUND_CLOSEST(hz, async_prescaler + 1U) - 1U;
+	*sync_prescaler = MIN(*sync_prescaler, GD32_RTC_PSC_SYNC_MAX);
+
+	LOG_DBG("IRC32K at %u Hz, synchronous prescaler %u", (uint32_t)hz, *sync_prescaler);
+
+	return 0;
+}
+
 static int rtc_gd32_init(const struct device *dev)
 {
 	const struct rtc_gd32_config *cfg = dev->config;
@@ -757,13 +814,21 @@ static int rtc_gd32_init(const struct device *dev)
 	}
 	if (cfg->sync_prescaler >= 0) {
 		sync_prescaler = (uint32_t)cfg->sync_prescaler;
+	} else if (source == RCU_RTCSRC_IRC32K &&
+		   rtc_gd32_irc32k_sync_prescaler(cfg, async_prescaler, &sync_prescaler) < 0) {
+		LOG_WRN("IRC32K not measured, using its nominal frequency");
 	}
 
 	rtc_gd32_unlock(cfg);
 
 	ret = rtc_gd32_sync(cfg);
-	if (ret == 0 && (GD32_RTC_STAT(cfg->reg) & RTC_STAT_YCM) == 0U) {
-		/* First use since the backup domain reset: program the divider. */
+	if (ret == 0 && ((GD32_RTC_STAT(cfg->reg) & RTC_STAT_YCM) == 0U ||
+			 GD32_RTC_PSC(cfg->reg) != ((async_prescaler << 16) | sync_prescaler))) {
+		/*
+		 * First use since the backup domain reset, or another divider (the
+		 * IRC32K drifts with the temperature): program it. The calendar
+		 * keeps its value in the init mode.
+		 */
 		ret = rtc_gd32_enter_init_mode(cfg);
 		if (ret == 0) {
 			GD32_RTC_PSC(cfg->reg) = (async_prescaler << 16) | sync_prescaler;

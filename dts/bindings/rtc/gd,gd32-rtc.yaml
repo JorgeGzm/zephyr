@@ -53,6 +53,8 @@ properties:
   sync-prescaler:
     type: int
     description: |
-      Synchronous prescaler factor, 0 to 32767. Defaults to 999 with IRC32K
-      and 255 with LXTAL. Together the prescalers must divide the clock
-      source down to 1 Hz: (async + 1) * (sync + 1) = source frequency.
+      Synchronous prescaler factor, 0 to 32767. Defaults to 255 with LXTAL.
+      With IRC32K, which is off by a few percent, the driver measures its
+      frequency at boot against the CPU clock and computes the default.
+      Together the prescalers must divide the clock source down to 1 Hz:
+      (async + 1) * (sync + 1) = source frequency.
