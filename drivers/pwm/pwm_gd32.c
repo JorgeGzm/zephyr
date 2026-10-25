@@ -111,7 +111,10 @@ static int pwm_gd32_set_cycles(const struct device *dev, uint32_t channel,
 	if ((TIMER_CHCTL2(config->reg) & TIMER_CHCTL2_CHXEN(channel)) == 0U) {
 		volatile uint32_t *chctl;
 
-		/* select PWM1 mode, enable OC shadowing */
+		/*
+		 * Select PWM mode 0 (output active while the counter is below the
+		 * compare value), enable OC shadowing
+		 */
 		if (channel < 2U) {
 			chctl = &TIMER_CHCTL0(config->reg);
 		} else {
@@ -119,7 +122,7 @@ static int pwm_gd32_set_cycles(const struct device *dev, uint32_t channel,
 		}
 
 		*chctl &= ~TIMER_CHCTLX_MSK(channel);
-		*chctl |= (TIMER_OC_MODE_PWM1 | TIMER_OC_SHADOW_ENABLE) <<
+		*chctl |= (TIMER_OC_MODE_PWM0 | TIMER_OC_SHADOW_ENABLE) <<
 			  (8U * (channel % 2U));
 
 		/* enable channel output */
