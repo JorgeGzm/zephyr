@@ -38,7 +38,10 @@ Supported Features
 .. zephyr:board-supported-hw::
 
 The RTC runs from the internal 32 kHz RC oscillator (``clock-source = "irc32k"`` in the SoC
-devicetree), since the board has no 32.768 kHz crystal. Expect it to drift.
+devicetree), since the board has no 32.768 kHz crystal. The oscillator is off by a few percent
+(about 32.8 kHz on the reference board): the RTC driver measures it at boot against the CPU
+clock, from the crystal, and sets its divider accordingly, which leaves a drift of a few hundred
+ppm.
 
 The ADC converts on 12 bits only, the GD32W51x has no resolution selection.
 
