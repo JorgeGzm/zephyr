@@ -37,10 +37,10 @@
 
 #define GD32_PM_EXTI_LINE_RTC_WAKEUP 21U
 
-#define GD32_PM_RTC_FLAG_TIMEOUT_US 20000U
-#define GD32_PM_RTC_FLAG_POLL_US    10U
-
 #define GD32_PM_SECONDS_PER_DAY 86400U
+
+/* Longest wait for the next sub-second unit: 20 ms of system timer */
+#define GD32_PM_RTC_EDGE_TIMEOUT (CONFIG_SYS_CLOCK_HW_CYCLES_PER_SEC / 50U)
 
 #define GD32_PM_IRC16M_MHZ      16U
 #define GD32_PM_HXTAL_SETTLE_US 1000U
@@ -54,45 +54,50 @@ static uint32_t gd32_pm_rtc_hz(void)
 								    : GD32_PM_IRC32K_HZ;
 }
 
-static int gd32_pm_rtc_wait_flag(uint32_t flag)
-{
-	uint32_t waited = 0U;
-
-	while ((RTC_STAT & flag) == 0U) {
-		if (waited >= GD32_PM_RTC_FLAG_TIMEOUT_US) {
-			return -ETIMEDOUT;
-		}
-		k_busy_wait(GD32_PM_RTC_FLAG_POLL_US);
-		waited += GD32_PM_RTC_FLAG_POLL_US;
-	}
-
-	return 0;
-}
-
 /*
  * Time of day in sub-second units, 1 / (synchronous prescaler + 1) of a
- * second. The shadow registers are refreshed after the calendar has been
- * resynchronized, which is needed after deep-sleep.
+ * second, at the start of the next unit.
+ *
+ * The wake-up comes at a fixed point of a unit, so a time read anywhere in a
+ * unit would leave a bias of up to one unit for every sleep: both times are
+ * taken when a unit starts. They are read from the calendar counters, not
+ * from the shadow registers, which are only updated every two RTC clocks,
+ * not in deep-sleep, and must not be read again sooner. The counters may
+ * change between two reads: they are read until the same values come twice.
  */
-static uint32_t gd32_pm_rtc_now(bool resync)
+static uint32_t gd32_pm_rtc_now(void)
 {
 	uint32_t sync_prescaler = RTC_PSC & RTC_PSC_FACTOR_S;
+	uint64_t start = SysTimer_GetLoadValue();
 	uint32_t subsecond;
+	uint32_t prev_subsecond;
 	uint32_t time;
+	uint32_t prev_time;
 	uint32_t seconds;
 
-	if (resync) {
-		RTC_WPK = RTC_UNLOCK_KEY1;
-		RTC_WPK = RTC_UNLOCK_KEY2;
-		RTC_STAT &= ~RTC_STAT_RSYNF;
-		(void)gd32_pm_rtc_wait_flag(RTC_STAT_RSYNF);
-		RTC_WPK = RTC_LOCK_KEY;
+	RTC_WPK = RTC_UNLOCK_KEY1;
+	RTC_WPK = RTC_UNLOCK_KEY2;
+	RTC_CTL |= RTC_CTL_BPSHAD;
+
+	prev_subsecond = RTC_SS;
+	while (RTC_SS == prev_subsecond &&
+	       SysTimer_GetLoadValue() - start < GD32_PM_RTC_EDGE_TIMEOUT) {
 	}
 
-	/* Reading the sub-second or time register freezes the date shadow */
 	subsecond = RTC_SS;
 	time = RTC_TIME;
-	(void)RTC_DATE;
+	for (int i = 0; i < 3; i++) {
+		prev_subsecond = subsecond;
+		prev_time = time;
+		subsecond = RTC_SS;
+		time = RTC_TIME;
+		if (subsecond == prev_subsecond && time == prev_time) {
+			break;
+		}
+	}
+
+	RTC_CTL &= ~RTC_CTL_BPSHAD;
+	RTC_WPK = RTC_LOCK_KEY;
 
 	seconds = (uint32_t)bcd2bin((time >> 16) & 0x3FU) * 3600U +
 		  (uint32_t)bcd2bin((time >> 8) & 0x7FU) * 60U + (uint32_t)bcd2bin(time & 0x7FU);
@@ -173,7 +178,9 @@ static void gd32_pm_deep_sleep(void)
 
 	gd32_pm_console_flush();
 
-	rtc_before = gd32_pm_rtc_now(false);
+	/* The system timer counts until the calendar is read */
+	rtc_before = gd32_pm_rtc_now();
+	now = SysTimer_GetLoadValue();
 
 	/* The timer counts the reload value plus one clock down to zero */
 	(void)rtc_wakeup_disable();
@@ -201,7 +208,7 @@ static void gd32_pm_deep_sleep(void)
 	rtc_flag_clear(RTC_STAT_WTF);
 
 	/* Credit the system timer with the time it did not count */
-	rtc_after = gd32_pm_rtc_now(true);
+	rtc_after = gd32_pm_rtc_now();
 	rtc_elapsed = rtc_after - rtc_before;
 	if (rtc_after < rtc_before) {
 		rtc_elapsed += GD32_PM_SECONDS_PER_DAY * (sync_prescaler + 1U);

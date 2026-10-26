@@ -234,6 +234,8 @@
 			reg = <0x40002800 0x400>;
 			clocks = <&cctl GD32_CLOCK_PMU>;
 			clock-source = "irc32k";
+			/* Sub-second units of about 60 us, for the deep-sleep time */
+			async-prescaler = <1>;
 			alarms-count = <2>;
 			status = "disabled";
 		};
