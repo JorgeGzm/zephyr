@@ -42,6 +42,9 @@
 
 #define GD32_PM_SECONDS_PER_DAY 86400U
 
+#define GD32_PM_IRC16M_MHZ      16U
+#define GD32_PM_HXTAL_SETTLE_US 1000U
+
 /* Vendor helper that rebuilds the PLLDIG clock tree, also used by SystemInit() */
 extern void system_clock_config(void);
 
@@ -114,6 +117,26 @@ static void gd32_pm_console_flush(void)
 #endif
 }
 
+/*
+ * The HXTAL stable flag never sets, and the clock setup of the firmware
+ * library does not wait for the crystal: the PLL locked to the crystal while
+ * it starts runs about 12 percent slow for about 0.5 ms, and so does the
+ * system timer. Start the crystal and wait for it on the IRC16M first,
+ * counted by the system timer on the IRC16M.
+ */
+static void gd32_pm_hxtal_start(void)
+{
+	uint64_t start;
+
+	RCU_CTL |= RCU_CTL_HXTALPU;
+	RCU_CTL |= RCU_CTL_HXTALEN;
+	SysTimer_SetControlValue(SysTimer_GetControlValue() | SysTimer_MTIMECTL_CLKSRC_Msk);
+
+	start = SysTimer_GetLoadValue();
+	while (SysTimer_GetLoadValue() - start < GD32_PM_HXTAL_SETTLE_US * GD32_PM_IRC16M_MHZ) {
+	}
+}
+
 static void gd32_pm_rtc_wakeup_isr(uint8_t line, void *user)
 {
 	ARG_UNUSED(line);
@@ -167,6 +190,7 @@ static void gd32_pm_deep_sleep(void)
 
 	/* Back on the IRC16M: rebuild the clock tree the boot set up */
 	if (rcu_system_clock_source_get() != RCU_SCSS_PLLDIG) {
+		gd32_pm_hxtal_start();
 		system_clock_config();
 	}
 	SysTimer_SetControlValue(SysTimer_GetControlValue() | SysTimer_MTIMECTL_CLKSRC_Msk);
