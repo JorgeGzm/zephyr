@@ -1,0 +1,6 @@
+board:
+  name: gd32w515p_eval
+  full_name: GD32W515P-EVAL
+  vendor: gd
+  socs:
+    - name: gd32w515

@@ -1,0 +1,33 @@
+# Copyright (c) 2026 Jorge Guzman
+# SPDX-License-Identifier: Apache-2.0
+
+identifier: gd32w515p_eval
+name: GigaDevice GD32W515P-EVAL
+type: mcu
+arch: arm
+toolchain:
+  - zephyr
+ram: 448
+flash: 1984
+supported:
+  - adc
+  - comparator
+  - counter
+  - crc
+  - crypto
+  - dma
+  - eeprom
+  - entropy
+  - flash
+  - gpio
+  - hwinfo
+  - i2c
+  - input
+  - pwm
+  - rtc
+  - sdhc
+  - spi
+  - uart
+  - watchdog
+  - wifi
+vendor: gd

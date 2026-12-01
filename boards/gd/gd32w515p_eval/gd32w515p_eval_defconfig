@@ -1,0 +1,13 @@
+# Copyright (c) 2026 Jorge Guzman
+# SPDX-License-Identifier: Apache-2.0
+
+CONFIG_ARM_MPU=y
+CONFIG_HW_STACK_PROTECTION=y
+CONFIG_CONSOLE=y
+CONFIG_UART_CONSOLE=y
+CONFIG_SERIAL=y
+CONFIG_GPIO=y
+
+# The prebuilt Wi-Fi library uses the hard-float ABI: enable the FPU
+# board-wide so the Wi-Fi samples build with no extra arguments.
+CONFIG_FPU=y
