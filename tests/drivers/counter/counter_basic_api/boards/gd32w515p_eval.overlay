@@ -1,0 +1,42 @@
+/*
+ * Copyright (c) 2026 Jorge Guzman
+ *
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
+/*
+ * TIMER1 is a 32-bit general timer, TIMER3 and TIMER4 16-bit general ones
+ * and TIMER5 a 16-bit basic one, all clocked at 90 MHz; TIMER15 and TIMER16
+ * are 16-bit timers clocked at 180 MHz. Slow the 16-bit timers down so the
+ * periods the test uses fit in their range. The timers with alarm channels
+ * count at 100 kHz: with longer ticks, the guard period of the late alarm
+ * tests is shorter than the delay the test leaves before setting the alarm.
+ */
+&timer1 {
+	status = "okay";
+};
+
+&timer3 {
+	status = "okay";
+	prescaler = <899>;
+};
+
+&timer4 {
+	status = "okay";
+	prescaler = <899>;
+};
+
+&timer5 {
+	status = "okay";
+	prescaler = <8999>;
+};
+
+&timer15 {
+	status = "okay";
+	prescaler = <1799>;
+};
+
+&timer16 {
+	status = "okay";
+	prescaler = <1799>;
+};
