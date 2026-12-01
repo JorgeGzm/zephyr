@@ -478,6 +478,14 @@
 			resets = <&rctl GD32_RESET_TRNG>;
 			status = "disabled";
 		};
+
+		wifi: wifi@40030000 {
+			compatible = "gd,gd32w51x-wifi";
+			reg = <0x40030000 0x10000>;
+			interrupts = <91 0>, <92 0>, <93 0>, <66 0>;
+			interrupt-names = "rx", "tx", "common", "wkup";
+			status = "disabled";
+		};
 	};
 };
 

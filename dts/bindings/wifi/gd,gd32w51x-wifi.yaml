@@ -1,0 +1,24 @@
+# Copyright (c) 2026 Jorge Guzman
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  GigaDevice GD32W51x integrated IEEE 802.11b/g/n MAC and radio.
+
+  The MAC is driven by the prebuilt library of the GigaDevice GD32W51x
+  Wi-Fi SDK. Its interrupt lines are WIFI_INT0 (receive), WIFI_INT1
+  (transmit), WIFI_INT2 (other events) and WIFI_WKUP (wake-up from the
+  power save of the MAC).
+
+compatible: "gd,gd32w51x-wifi"
+
+include: base.yaml
+
+properties:
+  reg:
+    required: true
+
+  interrupts:
+    required: true
+
+  interrupt-names:
+    required: true
