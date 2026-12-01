@@ -1,0 +1,25 @@
+# Copyright (c) 2026 Jorge Guzman
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  GigaDevice GD32W51x USBFS, a DWC2 compatible full-speed controller.
+
+  The controller runs from the PLL VCO divided down to 48 MHz, which needs
+  the CPU at 168 MHz (cpu0 clock-frequency).
+
+compatible: "gd,gd32w51x-usbfs"
+
+include: ["snps,dwc2.yaml", pinctrl-device.yaml, reset-device.yaml]
+
+properties:
+  clocks:
+    required: true
+
+  resets:
+    required: true
+
+  pinctrl-0:
+    required: true
+
+  pinctrl-names:
+    required: true
