@@ -1431,6 +1431,11 @@ static void udc_dwc2_ep_disable(const struct device *dev,
 			dxepctl |= USB_DWC2_DEPCTL_EPDIS;
 		}
 
+		if (priv->wa_nakeff_level) {
+			atomic_or(&priv->nakeff_pending, BIT(ep_idx));
+			sys_set_bits((mem_addr_t)&base->diepmsk, USB_DWC2_DIEPINT_INEPNAKEFF);
+		}
+
 		sys_write32(dxepctl, dxepctl_reg);
 
 		/* Endpoint gets disabled in INEPNAKEFF handler */
@@ -1753,6 +1758,13 @@ static int udc_dwc2_init_controller(const struct device *dev)
 	/* Enable RTL workarounds based on controller revision */
 	gsnpsid = sys_read32((mem_addr_t)&base->gsnpsid);
 	priv->wa_essregrestored = gsnpsid < USB_DWC2_GSNPSID_REV_5_00A;
+
+	/*
+	 * Cores without the identification registers (GigaDevice USBFS) keep
+	 * INEPNAKEFF set for as long as the endpoint NAKs: it is only unmasked
+	 * while an IN endpoint is being disabled.
+	 */
+	priv->wa_nakeff_level = gsnpsid == 0U;
 
 	priv->ghwcfg1 = sys_read32((mem_addr_t)&base->ghwcfg1);
 	ghwcfg2 = sys_read32((mem_addr_t)&base->ghwcfg2);
@@ -2330,8 +2342,11 @@ static void dwc2_on_bus_reset(const struct device *dev)
 
 	sys_write32(doepmsk, (mem_addr_t)&base->doepmsk);
 
-	diepmsk = USB_DWC2_DIEPINT_INEPNAKEFF | USB_DWC2_DIEPINT_EPDISBLD |
-		  USB_DWC2_DIEPINT_XFERCOMPL;
+	diepmsk = USB_DWC2_DIEPINT_EPDISBLD | USB_DWC2_DIEPINT_XFERCOMPL;
+	if (!priv->wa_nakeff_level) {
+		diepmsk |= USB_DWC2_DIEPINT_INEPNAKEFF;
+	}
+
 	sys_write32(diepmsk, (mem_addr_t)&base->diepmsk);
 
 	/* Software has to handle RxFLvl interrupt only in Completer mode */
@@ -2505,6 +2520,12 @@ static inline void dwc2_handle_iepint(const struct device *dev)
 				sys_write32(diepctl, diepctl_reg);
 			} else if (priv->iso_in_rearm & (BIT(n))) {
 				priv->iso_in_rearm &= ~BIT(n);
+			}
+
+			if (priv->wa_nakeff_level &&
+			    (atomic_and(&priv->nakeff_pending, ~BIT(n)) & ~BIT(n)) == 0) {
+				sys_clear_bits((mem_addr_t)&base->diepmsk,
+					       USB_DWC2_DIEPINT_INEPNAKEFF);
 			}
 		}
 

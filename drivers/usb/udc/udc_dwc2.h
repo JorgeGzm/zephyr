@@ -100,6 +100,8 @@ struct udc_dwc2_data {
 	/* Return code from disable executed synchronously in driver thread */
 	int disable_status;
 	uint16_t iso_in_rearm;
+	/* IN endpoints waiting for INEPNAKEFF (wa_nakeff_level) */
+	atomic_t nakeff_pending;
 	uint16_t iso_out_rearm;
 	uint16_t ep_out_disable;
 	uint16_t ep_out_stall;
@@ -115,6 +117,8 @@ struct udc_dwc2_data {
 	unsigned int syncrst : 1;
 	/* Defect workarounds */
 	unsigned int wa_essregrestored : 1;
+	/* IN endpoint NAK effective is a level, not an event */
+	unsigned int wa_nakeff_level : 1;
 	/* Runtime state flags */
 	unsigned int hibernated : 1;
 	unsigned int enumdone : 1;
