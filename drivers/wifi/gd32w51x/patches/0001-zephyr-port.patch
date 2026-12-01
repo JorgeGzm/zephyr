@@ -1,0 +1,33 @@
+diff --git a/NSPE/WIFI_IOT/app/app_type.h b/NSPE/WIFI_IOT/app/app_type.h
+index ce07dee..ccff43c 100644
+--- a/NSPE/WIFI_IOT/app/app_type.h
++++ b/NSPE/WIFI_IOT/app/app_type.h
+@@ -135,6 +135,7 @@ OF SUCH DAMAGE.
+ #define ARRAY_SIZE(arr)     (sizeof(arr)/sizeof(arr[0]))
+ #endif
+
++#ifndef COMPILE_TIME_ASSERT
+ #define COMPILE_TIME_ASSERT(constant_expr)\
+ do {                                      \
+     switch(0) {                           \
+@@ -143,6 +144,7 @@ do {                                      \
+         ;                                 \
+     }                                     \
+ } while(0)
++#endif
+
+ #if 0//ndef isprint
+ #define in_range(c, lo, up)  ((uint8_t)c >= lo && (uint8_t)c <= up)
+diff --git a/NSPE/WIFI_IOT/common/wrapper_os.h b/NSPE/WIFI_IOT/common/wrapper_os.h
+index c9ab3bb..47e398e 100644
+--- a/NSPE/WIFI_IOT/common/wrapper_os.h
++++ b/NSPE/WIFI_IOT/common/wrapper_os.h
+@@ -43,6 +43,8 @@ OF SUCH DAMAGE.
+ #include "wrapper_freertos.h"
+ #elif defined(PLATFORM_OS_RTTHREAD)
+ #include "wrapper_rtthread.h"
++#elif defined(PLATFORM_OS_ZEPHYR)
++#include "wrapper_zephyr.h"
+ #else
+ #error Need an OS wrapper header file to go
+ #endif

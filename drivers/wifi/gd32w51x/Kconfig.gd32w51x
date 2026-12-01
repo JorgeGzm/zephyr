@@ -1,0 +1,76 @@
+# Copyright (c) 2026 Jorge Guzman
+# SPDX-License-Identifier: Apache-2.0
+
+menuconfig WIFI_GD32W51X
+	bool "GigaDevice GD32W51x Wi-Fi"
+	default y
+	depends on DT_HAS_GD_GD32W51X_WIFI_ENABLED
+	depends on !PM
+	select NET_L2_ETHERNET
+	select WIFI_USE_NATIVE_NETWORKING
+	select DYNAMIC_THREAD
+	select DYNAMIC_THREAD_ALLOC
+	select SYS_HEAP_RUNTIME_STATS
+	select ENTROPY_GENERATOR
+	help
+	  Wi-Fi driver for the integrated IEEE 802.11b/g/n MAC and radio of
+	  the GD32W51x, on the prebuilt MAC library of the GigaDevice GD32W51x
+	  Wi-Fi SDK (libgd32w51x_wifi.a), which also runs the supplicant. The
+	  SDK is fetched at configure time (see CONFIG_WIFI_GD32W51X_SDK_PATH).
+	  The library is built for the hard-float ABI (CONFIG_FP_HARDABI)
+	  and needs a 40 MHz crystal.
+
+if WIFI_GD32W51X
+
+config WIFI_GD32W51X_SDK_PATH
+	string "Path to a local GD32W51x Wi-Fi SDK"
+	default ""
+	help
+	  Leave empty to fetch the validated commit of the SDK into the user
+	  cache directory at configure time. A local copy must be the same
+	  commit with the patches of drivers/wifi/gd32w51x/patches applied.
+
+config WIFI_GD32W51X_WPA3
+	bool "WPA3 (SAE)"
+	default y
+	depends on !MBEDTLS
+	help
+	  Build the SAE helpers of the library on the parts of the mbedTLS
+	  copy of the SDK they need (about 42 KB of flash). The SDK copy is
+	  modified by GigaDevice and clashes with the mbedTLS module, hence
+	  the dependency. Without it, WPA3-only networks cannot be joined and
+	  WPA2/WPA3 transition networks are joined with WPA2-PSK.
+
+config WIFI_GD32W51X_STA_AUTO_DHCPV4
+	bool "Start the DHCPv4 client on association"
+	default y
+	depends on NET_DHCPV4
+	help
+	  Start the DHCPv4 client when the station associates, and stop it
+	  when it leaves the network.
+
+config WIFI_GD32W51X_CTL_STACK_SIZE
+	int "Control work queue stack size"
+	default 4096
+	help
+	  Stack of the work queue that runs every call into the library:
+	  open, close, scan, connect and the access point.
+
+config WIFI_GD32W51X_CTL_PRIORITY
+	int "Control work queue priority"
+	default 10
+
+# Transmit from the network TX thread: with no traffic class the frame goes
+# down to the MAC library in the sending thread, whose stack (the system
+# work queue of a socket service, for one) may be too small for it.
+configdefault NET_TC_TX_COUNT
+	default 1
+
+config HEAP_MEM_POOL_ADD_SIZE_WIFI_GD32W51X
+	int
+	default 131072
+	help
+	  Heap of the library (sys_malloc() is k_malloc()) and of the stacks
+	  of its tasks.
+
+endif # WIFI_GD32W51X
