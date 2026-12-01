@@ -741,6 +741,11 @@ static void qspi_pins_secure(const struct pinctrl_dev_config *pcfg)
 {
 	const struct pinctrl_state *state;
 
+	/* With TZEN clear the core is Non-secure and GPIOx_SCFG is inactive */
+	if (!gd32w51x_tzen_enabled()) {
+		return;
+	}
+
 	if (pinctrl_lookup_state(pcfg, PINCTRL_STATE_DEFAULT, &state) < 0) {
 		return;
 	}
