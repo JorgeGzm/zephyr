@@ -45,6 +45,13 @@ properties:
       Value of the GHWCFG2 register. It is used to determine available endpoint
       types during driver pre-initialization.
 
+  ghwcfg3:
+    type: int
+    description: |
+      Value of the GHWCFG3 register. Only used with a core that does not
+      implement the identification and hardware configuration registers
+      (GSNPSID reads as zero), along with ghwcfg1, ghwcfg2 and ghwcfg4.
+
   ghwcfg4:
     type: int
     required: true
