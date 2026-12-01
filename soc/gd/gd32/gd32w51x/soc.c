@@ -9,10 +9,13 @@
 #include <soc.h>
 
 /*
- * Zephyr runs as a Secure-only image with the SAU disabled, so every bus
- * transaction is Secure. The peripherals (TZSPC) and the RCU are Non-secure
- * out of reset and answer on their Non-secure aliases (0x4xxxxxxx); the GPIO
- * driver releases the pins to the Non-secure peripherals.
+ * With the TrustZone option bit (TZEN) set, Zephyr runs as a Secure-only
+ * image with the SAU disabled, so every bus transaction is Secure. The
+ * peripherals (TZSPC) and the RCU are Non-secure out of reset and answer on
+ * their Non-secure aliases (0x4xxxxxxx); the GPIO driver releases the pins
+ * to the Non-secure peripherals. With TZEN clear the core runs Non-secure
+ * and the security attribution registers are inactive
+ * (gd32w51x_tzen_enabled()).
  */
 void soc_early_init_hook(void)
 {
