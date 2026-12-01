@@ -338,11 +338,14 @@ static inline void gd32_dma_deinit(uint32_t reg, dma_channel_enum ch)
 
 #ifdef CONFIG_SOC_SERIES_GD32W51X
 	/*
-	 * Zephyr runs Secure-only and the SRAM is Secure: a Non-secure channel
-	 * reads it as zero and its writes are dropped. Make both ends of every
-	 * transfer Secure.
+	 * With TZEN set Zephyr runs Secure-only and the SRAM is Secure: a
+	 * Non-secure channel reads it as zero and its writes are dropped. Make
+	 * both ends of every transfer Secure. With TZEN clear every channel is
+	 * Non-secure and DMA_CHxSCTL is inactive.
 	 */
-	DMA_CHSCTL(reg, ch) = DMA_CHXSCTL_SECM | DMA_CHXSCTL_SSEC | DMA_CHXSCTL_DSEC;
+	if (gd32w51x_tzen_enabled()) {
+		DMA_CHSCTL(reg, ch) = DMA_CHXSCTL_SECM | DMA_CHXSCTL_SSEC | DMA_CHXSCTL_DSEC;
+	}
 #endif
 }
 
