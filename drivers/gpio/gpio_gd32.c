@@ -362,12 +362,15 @@ static int gpio_gd32_init(const struct device *port)
 
 #ifdef CONFIG_SOC_SERIES_GD32W51X
 	/*
-	 * The pins are Secure after reset (GPIOx_SCFG = 0xffff). The Secure
-	 * core drives them anyway, but the Non-secure peripherals (the ADC
-	 * inputs among them) do not reach Secure pins: release the whole port
-	 * through the Secure alias of its registers.
+	 * With TZEN set the pins are Secure after reset (GPIOx_SCFG =
+	 * 0xffff). The Secure core drives them anyway, but the Non-secure
+	 * peripherals (the ADC inputs among them) do not reach Secure pins:
+	 * release the whole port through the Secure alias of its registers.
+	 * With TZEN clear the core is Non-secure and GPIOx_SCFG is inactive.
 	 */
-	sys_write32(0U, config->reg + GD32W51X_GPIO_SCFG_S_OFFSET);
+	if (gd32w51x_tzen_enabled()) {
+		sys_write32(0U, config->reg + GD32W51X_GPIO_SCFG_S_OFFSET);
+	}
 #endif
 
 	return 0;
