@@ -37,25 +37,33 @@ LOG_MODULE_DECLARE(flash_gd32);
 #define GD32_FMC_V1_ERASE_ERR	FMC_STAT_WPERR
 
 #ifdef CONFIG_SOC_SERIES_GD32W51X
+#include <soc.h>
 #include <gd32_icache.h>
 
 /*
- * Zephyr runs Secure-only on the GD32W51x and the image pages are marked
- * Secure (FMC_SECMCFGx): the flash is erased and programmed through the
- * Secure register set of the FMC, reached through its Secure alias, and
- * written through the Secure alias of the flash. The Secure registers have
- * the bit layout of the Non-secure ones.
+ * With the TrustZone option bit (TZEN) set, Zephyr runs Secure-only on the
+ * GD32W51x and the image pages are marked Secure (FMC_SECMCFGx): the flash
+ * is erased and programmed through the Secure register set of the FMC,
+ * reached through its Secure alias, and written through the Secure alias of
+ * the flash. The Secure registers have the bit layout of the Non-secure ones
+ * and sit 0x20 above them. With TZEN clear the core runs Non-secure and uses
+ * the Non-secure register set and flash alias.
  */
 #define GD32_SEC_ALIAS_OFFSET	0x10000000U
-#define GD32_FMC_V1_KEY		REG32(FMC + GD32_SEC_ALIAS_OFFSET + 0x24U)
-#define GD32_FMC_V1_STAT	REG32(FMC + GD32_SEC_ALIAS_OFFSET + 0x2CU)
-#define GD32_FMC_V1_CTL		REG32(FMC + GD32_SEC_ALIAS_OFFSET + 0x30U)
-#define GD32_FMC_V1_ADDR	REG32(FMC + GD32_SEC_ALIAS_OFFSET + 0x34U)
-#define GD32_FMC_V1_FLASH_ADDR	(SOC_NV_FLASH_ADDR + 0x04000000U)
+#define GD32_FMC_SEC_REGS	(GD32_SEC_ALIAS_OFFSET + 0x20U)
+#define GD32_FMC_V1_REGS	(FMC + (gd32w51x_tzen_enabled() ? GD32_FMC_SEC_REGS : 0U))
+#define GD32_FMC_V1_KEY		REG32(GD32_FMC_V1_REGS + 0x04U)
+#define GD32_FMC_V1_STAT	REG32(GD32_FMC_V1_REGS + 0x0CU)
+#define GD32_FMC_V1_CTL		REG32(GD32_FMC_V1_REGS + 0x10U)
+#define GD32_FMC_V1_ADDR	REG32(GD32_FMC_V1_REGS + 0x14U)
+#define GD32_FMC_V1_FLASH_ADDR	\
+	(SOC_NV_FLASH_ADDR + (gd32w51x_tzen_enabled() ? 0x04000000U : 0U))
+#define GD32_FMC_V1_SEC_ERR	(FMC_SECSTAT_SECERR | FMC_SECSTAT_SECWPERR)
 #undef GD32_FMC_V1_WRITE_ERR
 #undef GD32_FMC_V1_ERASE_ERR
-#define GD32_FMC_V1_WRITE_ERR	(FMC_SECSTAT_SECERR | FMC_SECSTAT_SECWPERR)
-#define GD32_FMC_V1_ERASE_ERR	(FMC_SECSTAT_SECERR | FMC_SECSTAT_SECWPERR)
+#define GD32_FMC_V1_WRITE_ERR	\
+	(gd32w51x_tzen_enabled() ? GD32_FMC_V1_SEC_ERR : FMC_STAT_WPERR)
+#define GD32_FMC_V1_ERASE_ERR	GD32_FMC_V1_WRITE_ERR
 #else
 #define GD32_FMC_V1_KEY		FMC_KEY
 #define GD32_FMC_V1_STAT	FMC_STAT
