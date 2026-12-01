@@ -68,6 +68,11 @@ LOG_MODULE_REGISTER(adc_gd32, CONFIG_ADC_LOG_LEVEL);
 #define ADC_RDATA(adc0)		REG32((adc0) + 0x0000004CU)
 #endif
 
+#ifdef CONFIG_SOC_SERIES_GD32W51X
+/* Common control register, behind the registers of the ADC */
+#define ADC_CCTL_W51X(adc0)	REG32((adc0) + 0x00000304U)
+#endif
+
 #define SPT_WIDTH	3U
 #define SAMPT1_SIZE	10U
 
@@ -282,6 +287,19 @@ static int adc_gd32_channel_setup(const struct device *dev,
 		LOG_ERR("Invalid channel (%u)", chan_cfg->channel_id);
 		return -EINVAL;
 	}
+
+#ifdef CONFIG_SOC_SERIES_GD32W51X
+	/*
+	 * Internal channels: 9 is the temperature sensor and 10 the internal
+	 * reference voltage, both switched on by TSVREN; 11 is VBAT / 4. They
+	 * need a long sampling time (the temperature sensor at least 13.7 us).
+	 */
+	if (chan_cfg->channel_id == 9U || chan_cfg->channel_id == 10U) {
+		ADC_CCTL_W51X(cfg->reg) |= ADC_CCTL_TSVREN;
+	} else if (chan_cfg->channel_id == 11U) {
+		ADC_CCTL_W51X(cfg->reg) |= ADC_CCTL_VBATEN;
+	}
+#endif
 
 	return adc_gd32_configure_sampt(cfg, chan_cfg->channel_id,
 					chan_cfg->acquisition_time);
