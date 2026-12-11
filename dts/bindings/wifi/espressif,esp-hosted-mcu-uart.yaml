@@ -1,0 +1,40 @@
+# Copyright (c) 2026 Jorge Guzman
+# SPDX-License-Identifier: Apache-2.0
+
+description: |
+  Espressif ESP-Hosted-MCU Wi-Fi co-processor over UART.
+
+  A coprocessor running esp-hosted-mcu firmware built for the UART
+  transport, attached to a host UART with TX and RX only: frames go back to
+  back with no handshake or data-ready lines. The node is a child of the UART
+  it uses. The baud rate is the UART's current-speed and must match the
+  coprocessor firmware (921600 by default on the Espressif firmware).
+
+  The host receives through the UART asynchronous API, so the UART node needs
+  the DMA channels its driver uses for it (dmas and dma-names on STM32).
+
+  The coprocessor firmware version the host expects is a Kconfig option, not a
+  devicetree property: the firmware is flashed to a separate chip and the driver
+  queries it at init.
+
+compatible: "espressif,esp-hosted-mcu"
+
+include: uart-device.yaml
+
+properties:
+  reset-gpios:
+    type: phandle-array
+    required: true
+    description: Coprocessor reset line, driven by the host.
+
+examples:
+  - |
+    &usart1 {
+            current-speed = <921600>;
+
+            esp_hosted_mcu: esp-hosted-mcu {
+                    compatible = "espressif,esp-hosted-mcu";
+                    reset-gpios = <&gpiod 8 GPIO_ACTIVE_HIGH>;
+                    status = "okay";
+            };
+    };

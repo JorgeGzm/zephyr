@@ -22,6 +22,8 @@ choice ESP_HOSTED_MCU_TRANSPORT
 	prompt "esp-hosted-mcu transport"
 	default ESP_HOSTED_MCU_SPI \
 		if $(dt_compat_on_bus,$(DT_COMPAT_ESPRESSIF_ESP_HOSTED_MCU),spi)
+	default ESP_HOSTED_MCU_UART \
+		if $(dt_compat_on_bus,$(DT_COMPAT_ESPRESSIF_ESP_HOSTED_MCU),uart)
 	default ESP_HOSTED_MCU_SDIO
 
 config ESP_HOSTED_MCU_SPI
@@ -41,7 +43,51 @@ config ESP_HOSTED_MCU_SDIO
 	  Communicate with the coprocessor over the SDIO bus, using the SLC
 	  register window and a reset GPIO.
 
+config ESP_HOSTED_MCU_UART
+	bool "UART transport"
+	depends on $(dt_compat_on_bus,$(DT_COMPAT_ESPRESSIF_ESP_HOSTED_MCU),uart)
+	depends on SERIAL
+	depends on SERIAL_SUPPORT_ASYNC
+	select UART_ASYNC_API
+	select RING_BUFFER
+	imply NOCACHE_MEMORY if DCACHE
+	help
+	  Communicate with the coprocessor over a UART (TX, RX and a reset
+	  GPIO), the esp-hosted-mcu UART transport: frames back to back with
+	  no handshake lines. The baud rate is the UART node's current-speed
+	  and must match the coprocessor firmware. Reception uses the UART
+	  asynchronous API, so the controller needs DMA channels in
+	  devicetree.
+
 endchoice
+
+if ESP_HOSTED_MCU_UART
+
+config ESP_HOSTED_MCU_UART_RX_RING_SIZE
+	int "Receive ring size (bytes)"
+	default 8192
+	help
+	  Bytes buffered between the UART and the event thread. It must hold
+	  what arrives while the thread is busy: at 4 Mbaud, 8 KiB is 20 ms.
+
+config ESP_HOSTED_MCU_UART_CHECKSUM
+	bool "Check the frame checksum on receive"
+	default y
+	help
+	  Verify the header checksum of every received frame and treat a
+	  mismatch as a framing error. The coprocessor fills it in on the UART
+	  transport (CONFIG_ESP_UART_CHECKSUM on the Espressif firmware).
+
+config ESP_HOSTED_MCU_UART_BOOT_WAIT_MS
+	int "Wait for the coprocessor after reset (ms)"
+	default 3000
+	range 100 10000
+	help
+	  Upper bound on the wait for the coprocessor's boot event after the
+	  reset pulse. The link reports when the coprocessor is up, so the
+	  wait ends at its first bytes; this only bounds it.
+
+endif # ESP_HOSTED_MCU_UART
 
 config ESP_HOSTED_MCU_RESET_PULSE_MS
 	int "Reset pulse width (ms)"
@@ -66,6 +112,7 @@ config ESP_HOSTED_MCU_SPI_RESET_SETTLE_MS
 config ESP_HOSTED_MCU_INIT_PRIORITY
 	int "esp-hosted-mcu core init priority"
 	default SDHC_INIT_PRIORITY if ESP_HOSTED_MCU_SDIO
+	default SERIAL_INIT_PRIORITY if ESP_HOSTED_MCU_UART
 	default SPI_INIT_PRIORITY
 	help
 	  POST_KERNEL init priority of the core device. It is derived from the
