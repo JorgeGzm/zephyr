@@ -198,6 +198,22 @@ static uint16_t esp_hosted_mcu_spi_rx_len(const uint8_t *rx)
 	return (uint16_t)frame_len;
 }
 
+/* Copy out a frame held from a transmit; 0 if none is held. */
+static uint16_t esp_hosted_mcu_spi_take_stash(struct esp_hosted_mcu_spi_data *data, uint8_t *rx)
+{
+	uint16_t len;
+
+	k_mutex_lock(&data->lock, K_FOREVER);
+	len = data->stash_len;
+	if (len != 0) {
+		memcpy(rx, data->stash, len);
+		data->stash_len = 0;
+	}
+	k_mutex_unlock(&data->lock);
+
+	return len;
+}
+
 static int esp_hosted_mcu_spi_transfer(const struct device *dev, const uint8_t *tx, uint16_t tx_len,
 				       uint8_t *rx)
 {
@@ -237,15 +253,12 @@ static int esp_hosted_mcu_spi_transfer(const struct device *dev, const uint8_t *
 	 * below would let an idle receive poll block a transmit for the whole
 	 * timeout, and the transmit holds the core's send lock while it waits.
 	 */
-	k_mutex_lock(&data->lock, K_FOREVER);
-	if (want_rx && data->stash_len != 0) {
-		rx_len = data->stash_len;
-		memcpy(rx, data->stash, rx_len);
-		data->stash_len = 0;
-		k_mutex_unlock(&data->lock);
-		return (int)rx_len;
+	if (want_rx) {
+		rx_len = esp_hosted_mcu_spi_take_stash(data, rx);
+		if (rx_len != 0) {
+			return (int)rx_len;
+		}
 	}
-	k_mutex_unlock(&data->lock);
 
 	const struct spi_buf txb = {
 		.buf = (void *)tx,
@@ -268,6 +281,15 @@ static int esp_hosted_mcu_spi_transfer(const struct device *dev, const uint8_t *
 	k_timepoint_t end = sys_timepoint_calc(K_MSEC(ESP_HOSTED_MCU_SPI_HANDSHAKE_TIMEOUT));
 
 	while (true) {
+		/*
+		 * A transmit during this wait may shift in the frame the
+		 * coprocessor had queued. Data-ready then stays low, so collect
+		 * the stash here rather than wait for the timeout.
+		 */
+		if (want_rx && data->stash_len != 0) {
+			return (int)esp_hosted_mcu_spi_take_stash(data, rx);
+		}
+
 		bool hs = gpio_pin_get_dt(&spi->handshake_gpio) > 0;
 		bool dr = gpio_pin_get_dt(&spi->dataready_gpio) > 0;
 
