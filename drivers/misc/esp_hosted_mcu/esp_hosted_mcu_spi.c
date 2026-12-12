@@ -55,6 +55,8 @@ struct esp_hosted_mcu_spi_data {
 	/* Read by the receive path without the lock, so keep the load explicit. */
 	volatile uint16_t stash_len;
 	struct k_mutex lock;
+	/* Guards the transfer's non-cacheable frame buffers (CONFIG_NOCACHE_MEMORY). */
+	struct k_mutex xfer_lock;
 };
 
 static struct esp_hosted_mcu_spi_data esp_hosted_mcu_spi_data_0;
@@ -127,6 +129,7 @@ static int esp_hosted_mcu_spi_init(const struct device *dev)
 
 	k_sem_init(&data->rx_sem, 0, 1);
 	k_mutex_init(&data->lock);
+	k_mutex_init(&data->xfer_lock);
 
 	/*
 	 * Wake the receive path on the coprocessor asserting data-ready. The level is
@@ -240,12 +243,27 @@ static int esp_hosted_mcu_spi_transfer(const struct device *dev, const uint8_t *
 	 *
 	 * This holds what a transmit shifted in. It is not a discard sink: the
 	 * stash below needs the frame, so it cannot be a null receive buffer.
-	 * Only the transmit path uses it, and the core serialises transmits. It
+	 * Only the transmit path uses it, and the core serialises transmits,
+	 * unless CONFIG_NOCACHE_MEMORY routes every receive through it too. It
 	 * is aligned because a controller moving it by DMA may not accept an
 	 * unaligned address, and the cache maintenance around the transfer
 	 * must not reach into a neighbouring object.
 	 */
-	static uint8_t rx_buf[ESP_HOSTED_MCU_FRAME_SIZE] __aligned(ESP_HOSTED_MCU_DMA_ALIGN);
+	static uint8_t rx_buf[ESP_HOSTED_MCU_FRAME_SIZE] __nocache
+		__aligned(ESP_HOSTED_MCU_DMA_ALIGN);
+#if defined(CONFIG_NOCACHE_MEMORY)
+	/*
+	 * Some controllers (STM32 with the data cache on) move a buffer by DMA
+	 * only when it sits in non-cacheable memory, and clock it byte by byte
+	 * otherwise. The core's frames are in cached RAM, so the transaction goes
+	 * through rx_buf and this one, both non-cacheable.
+	 */
+	static uint8_t tx_buf[ESP_HOSTED_MCU_FRAME_SIZE] __nocache
+		__aligned(ESP_HOSTED_MCU_DMA_ALIGN);
+	const bool bounce = true;
+#else
+	const bool bounce = false;
+#endif
 
 	/*
 	 * Hand back a frame stashed by an earlier transmit before using the bus.
@@ -260,13 +278,13 @@ static int esp_hosted_mcu_spi_transfer(const struct device *dev, const uint8_t *
 		}
 	}
 
-	const struct spi_buf txb = {
+	struct spi_buf txb = {
 		.buf = (void *)tx,
 		.len = ESP_HOSTED_MCU_FRAME_SIZE,
 	};
 	const struct spi_buf_set txs = {.buffers = &txb, .count = 1};
 	const struct spi_buf rxb = {
-		.buf = want_rx ? rx : rx_buf,
+		.buf = (want_rx && !bounce) ? rx : rx_buf,
 		.len = ESP_HOSTED_MCU_FRAME_SIZE,
 	};
 	const struct spi_buf_set rxs = {.buffers = &rxb, .count = 1};
@@ -308,13 +326,35 @@ static int esp_hosted_mcu_spi_transfer(const struct device *dev, const uint8_t *
 		k_msleep(1);
 	}
 
+	if (bounce) {
+		/*
+		 * The receive thread and the transmit path share rx_buf and
+		 * tx_buf: hold them until the frame is copied out.
+		 */
+		k_mutex_lock(&data->xfer_lock, K_FOREVER);
+#if defined(CONFIG_NOCACHE_MEMORY)
+		if (tx != NULL) {
+			memcpy(tx_buf, tx, ESP_HOSTED_MCU_FRAME_SIZE);
+			txb.buf = tx_buf;
+		}
+#endif
+	}
+
 	if (spi_transceive_dt(&spi->bus, &txs, &rxs)) {
+		if (bounce) {
+			k_mutex_unlock(&data->xfer_lock);
+		}
 		LOG_ERR("spi_transceive failed");
 		return -EIO;
 	}
 
 	if (want_rx) {
-		return (int)esp_hosted_mcu_spi_rx_len(rx);
+		rx_len = esp_hosted_mcu_spi_rx_len(rxb.buf);
+		if (bounce) {
+			memcpy(rx, rx_buf, rx_len);
+			k_mutex_unlock(&data->xfer_lock);
+		}
+		return (int)rx_len;
 	}
 
 	/* Keep whatever this transmit shifted in; the coprocessor will not resend it. */
@@ -329,6 +369,10 @@ static int esp_hosted_mcu_spi_transfer(const struct device *dev, const uint8_t *
 			k_sem_give(&data->rx_sem);
 		}
 		k_mutex_unlock(&data->lock);
+	}
+
+	if (bounce) {
+		k_mutex_unlock(&data->xfer_lock);
 	}
 
 	return 0;
